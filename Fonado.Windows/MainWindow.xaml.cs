@@ -47,7 +47,13 @@ public sealed partial class MainWindow : Window
     }
 
     private bool startupHandled;
-    private async void RestoreSessionOnLoaded(object sender, RoutedEventArgs e)
+    private bool startupRequiresCompanySelection;
+    private Task? startupRestore;
+    private async void RestoreSessionOnLoaded(object sender, RoutedEventArgs e) => await RestoreStartupSessionAsync();
+
+    private Task RestoreStartupSessionAsync() => startupRestore ??= RestoreStartupSessionCoreAsync();
+
+    private async Task RestoreStartupSessionCoreAsync()
     {
         if (startupHandled || previewMode) return; startupHandled = true;
         await RunAsync(async ct => { if (account.Restore()) await LoadAccountAsync(ct); });
@@ -92,11 +98,13 @@ public sealed partial class MainWindow : Window
         Progress.Visibility = Visibility.Visible;
         Progress.IsActive = true;
         Notice.IsOpen = false;
+        startupTransientFailure = false;
         try { await action(current.Token); }
         catch (OperationCanceledException) when (current.IsCancellationRequested) { }
         catch (Exception ex)
         {
             if (closed || current.IsCancellationRequested) return;
+            startupTransientFailure = ex is HttpRequestException or OperationCanceledException;
             if (ex is AccountException { SessionExpired: true }) ResetSession();
             if (configuration is null) Status.Text = account.SignedIn ? "Angemeldet · Einrichtung nicht abgeschlossen" : "Nicht angemeldet";
             ShowNotice(ex switch
@@ -208,7 +216,11 @@ public sealed partial class MainWindow : Window
         var selected = ReadSelectedCompany(memberships);
         if (selected is not null) await ProvisionAsync(selected, ct);
         else if (memberships.Length == 1 && memberships[0].CanProvision) await ProvisionAsync(memberships[0], ct);
-        else if (memberships.Length == 1) SetupDescription.Text = "Für deine Firma fehlt eine Nebenstelle oder ein aktiver Telefoniezugang. Bitte kontaktiere deinen Administrator.";
+        else
+        {
+            startupRequiresCompanySelection = true;
+            if (memberships.Length == 1) SetupDescription.Text = "Für deine Firma fehlt eine Nebenstelle oder ein aktiver Telefoniezugang. Bitte kontaktiere deinen Administrator.";
+        }
     }
 
     private async Task ProvisionAsync(Membership membership, CancellationToken ct)
@@ -221,6 +233,7 @@ public sealed partial class MainWindow : Window
         catch { next.ClearSecrets(); throw; }
         configuration?.ClearSecrets();
         configuration = next;
+        startupRequiresCompanySelection = false;
         choosingCompany = false;
         SaveSelectedCompany(membership);
         CompanyName.Text = membership.Name;
@@ -232,6 +245,7 @@ public sealed partial class MainWindow : Window
         try { await ApplyAvailabilityAsync(await account.GetAvailabilityAsync(activeTenant, accountId, ct)); }
         catch (AccountException ex) when (!ex.SessionExpired) { /* Older services can provision SIP before directory APIs are deployed. */ }
         catch (HttpRequestException) { /* SIP setup can proceed while presence is temporarily unreachable. */ }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { /* An optional presence timeout must not prevent SIP startup. */ }
         ct.ThrowIfCancellationRequested();
         DesktopNavigation.SelectedItem = DialpadTab;
         RenderDestination();

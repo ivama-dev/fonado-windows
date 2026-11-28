@@ -14,6 +14,8 @@ var summary = "{\"id\":\"user-A\",\"email\":\"user@example.invalid\"}";
 var folder = Path.Combine(Path.GetTempPath(), "fonado-desktop-tests-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(folder);
 try
 {
+    StartupTests.Run(Check);
+    await StartupRecoveryTests.Run(Check);
     var desktopStore = new DesktopSettingsStore(folder);
     Check(desktopStore.Load().MinimizeToTray, "Tray mode not enabled by default");
     desktopStore.Save(new(MinimizeToTray: false));

@@ -1,5 +1,19 @@
 # Background mode and Windows shell status
 
+## Windows sign-in and background startup
+
+**Konto → Fenster & Infobereich** provides **Mit Windows starten** and **Im Hintergrund starten**. Both default to enabled for new settings, including existing schema-1 files that do not yet contain startup preferences. Explicit opt-outs are persisted and are not re-enabled on every application launch. Existing minimize-to-tray choices are preserved.
+
+The Store/MSIX build uses the `FonadoStartup` Windows startup task, enabled in the manifest. Windows registers this default after the first app launch (or when the user enables it in Windows), not simply at installation. The application displays the actual Windows state; a user or administrator block is respected and links to Windows startup settings. The unpackaged local build uses a quoted executable plus `--startup` in the current user's Run key. It creates a missing default entry once and does not alter Windows' separate startup approvals or unrelated existing registrations.
+
+Only an automatic Windows startup applies **Im Hintergrund starten**. It constructs the main window and tray without initially showing or activating the window, and explicitly restores the saved account independently of the XAML Loaded event. A missing tray, required sign-in or company selection opens the main window. Temporary account transport failures retry while the saved session remains valid, including after a network change. No credentials are collected or created by startup. An expired session requires the usual user sign-in.
+
+A deliberate app launch always opens the main window. A repeated automatic startup does not bring an existing tray instance to the foreground. Incoming calls retain their existing separate call window. On an unpackaged build Windows may additionally disable the configured Run entry in its own startup settings; the app never overrides that decision.
+
+Microsoft references: [StartupTask and enabled packaged desktop defaults](https://learn.microsoft.com/en-us/uwp/api/windows.applicationmodel.startuptask?view=winrt-26100), [user/policy states](https://learn.microsoft.com/en-us/uwp/api/windows.applicationmodel.startuptaskstate?view=winrt-26100), [activation arguments](https://learn.microsoft.com/en-us/windows/windows-app-sdk/api/winrt/microsoft.windows.applifecycle.appinstance.getactivatedeventargs?view=windows-app-sdk-1.8).
+
+## Minimize and close behavior
+
 **Konto → Fenster & Infobereich** provides a saved switch for minimizing Fonado into the notification area. It is enabled by default. When disabled, minimizing keeps the normal taskbar button. Closing the main window continues to hide Fonado in the notification area; **Fonado beenden** remains the explicit exit action and asks before ending a live call.
 
 Hiding a window leaves the same liblinphone worker/registration alive. It does not sign out, change an incoming-call profile or start a second SIP engine. The compact call window remains available for incoming/live calls. A first-use, silent shell hint per app run explains how to reopen Fonado. Left click or keyboard activation of the icon opens the quick-access window; double click opens the main window. A tray failure restores/retains the window; open dialogs prevent hiding it. The feature does not wake an exited process or a sleeping/offline PC.
@@ -50,6 +64,6 @@ The shell remains responsible for placing the notification-area icon in its visi
 
 ## Settings and validation
 
-`%LOCALAPPDATA%\Fonado\Windows\desktop-settings.json` contains only schema version 1 and `MinimizeToTray`. This is a local Windows-user preference, independent of Fonado account/company and call-routing profiles. Writes use an atomic temporary-file replacement. Unreadable, oversized or unknown-version files are preserved, the switch is disabled, and normal taskbar minimization remains available. The explicit Debug preview stores its setting under its own `qa/desktop` directory.
+`desktop-settings.json` in the existing application data directory stores schema version 1, `MinimizeToTray`, `StartWithWindows`, `StartMinimized` and the one-time `StartupInitialized` marker. These are local Windows-user preferences, independent of Fonado account/company and call-routing profiles. Writes use an atomic temporary-file replacement. Unreadable, oversized or unknown-version files are preserved; their preference switches are disabled and the main window remains accessible. The explicit Debug preview stores its setting under its own `qa/desktop` directory and never changes Windows startup registration.
 
 DesktopData checks cover preference persistence, invalid-file preservation, safe hiding policy, status precedence, tooltip limits and distinct rasterized glyphs. Native icon probing additionally checks eight states, repeated cached lookups and stable GDI/USER resource counts across create/dispose cycles. Native Windows UI checks cover minimizing/reopening and the menu. Sleep/network recovery and incoming call behavior on other hardware remain part of release acceptance.

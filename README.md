@@ -18,6 +18,7 @@ As of **28 November 2026**, version **0.1.2** is published in the Store. The **0
 - Shared incoming-call device profiles: quick switch, dynamic Standard, create/edit/delete and per-user/company synchronization.
 - Audio device selection, measured microphone levels, local hearing/speaker tests and a compact call window.
 - Configurable minimize-to-tray, native status badges/quick actions, taskbar overlays, hide-on-close, network/resume registration refresh and one app instance.
+- Windows sign-in startup and background startup, both enabled by default, with explicit opt-outs under **Konto → Fenster & Infobereich**. Manual launches open the main window.
 
 This repository contains the Windows application, tests, assets and build scripts. The Fonado backend and Apple/Android clients are separate projects. Using Fonado services requires an active Fonado account, an assigned extension and company permissions. Publishing the client does not grant access to those services.
 
@@ -55,7 +56,7 @@ This repository distributes source code. Microsoft Store distribution additional
 
 Account and provisioning requests use `https://api.fonado.ai/v1/`; customer-portal links use `https://app.fonado.ai/kunden/`. SIP and media servers are supplied by validated company provisioning.
 
-See [release notes](RELEASE-NOTES.md) for the Fonado 0.1.3 changes and validation scope.
+See [release notes](RELEASE-NOTES.md) for the Fonado 0.1.4 startup options, the 0.1.3 domain update and their separate validation/publication status.
 
 The Microsoft client ID and Store/package identities in the source are public application identifiers. No client secret, SIP password, bearer/refresh token, customer contact/history file, SSH key or signing key belongs in this repository.
 

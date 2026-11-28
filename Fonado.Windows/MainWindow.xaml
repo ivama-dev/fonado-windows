@@ -105,6 +105,11 @@
         <Border BorderBrush="{ThemeResource FonadoLine}" BorderThickness="1" CornerRadius="8" Padding="18">
          <StackPanel Spacing="12">
           <TextBlock Text="Fenster &amp; Infobereich" FontSize="18" FontWeight="SemiBold"/>
+          <ToggleSwitch x:Name="StartWithWindowsSwitch" Header="Mit Windows starten" OnContent="Aktiv" OffContent="Aus" IsEnabled="False" Toggled="StartWithWindowsToggled"/>
+          <TextBlock x:Name="WindowsStartupStatus" Text="Windows-Autostart wird geprüft …" TextWrapping="Wrap" Foreground="{ThemeResource FonadoMuted}" FontSize="13" AutomationProperties.LiveSetting="Polite"/>
+          <HyperlinkButton x:Name="WindowsStartupSettingsLink" Content="Windows-Autostart öffnen" NavigateUri="ms-settings:startupapps" Visibility="Collapsed" Padding="0"/>
+          <ToggleSwitch x:Name="StartMinimizedSwitch" Header="Im Hintergrund starten" OnContent="Aktiv" OffContent="Fenster anzeigen" IsEnabled="False" Toggled="StartMinimizedToggled"/>
+          <TextBlock Text="Beim Windows-Start bleibt das Hauptfenster geschlossen. Über das Fonado-Symbol öffnest du es jederzeit. Wenn eine Anmeldung oder Einrichtung nötig ist, zeigt Fonado das Fenster an. Ein bewusster App-Start öffnet es ebenfalls." TextWrapping="Wrap" Foreground="{ThemeResource FonadoMuted}" FontSize="13"/>
           <ToggleSwitch x:Name="MinimizeToTraySwitch" Header="Beim Minimieren im Infobereich weiterlaufen" OnContent="Aktiv" OffContent="In der Taskleiste minimieren" Toggled="MinimizeToTrayToggled"/>
           <TextBlock Text="Fonado bleibt rechts unten erreichbar. Ein Klick auf das Symbol öffnet den Schnellzugriff mit Direktwahl, Profil und Gesprächssteuerung. Rechtsklick zeigt das Menü. Bei einem Anruf erscheint das kleine Gesprächsfenster." TextWrapping="Wrap" Foreground="{ThemeResource FonadoMuted}" FontSize="13"/>
           <TextBlock x:Name="TrayStatusLabel" Text="Nicht angemeldet" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
@@ -115,7 +120,7 @@
         </Border>
         <Button Content="Fonado beenden" Click="QuitClicked"/>
         <Button x:Name="SignOutButton" Content="Abmelden" Click="SignOutClicked" Visibility="Collapsed"/>
-        <HyperlinkButton Content="Quellcode und Lizenzen" NavigateUri="https://github.com/ivama-dev/fonado-windows/releases/tag/v0.1.3" HorizontalAlignment="Left" FontSize="13"/>
+        <HyperlinkButton Content="Quellcode und Lizenzen" NavigateUri="https://github.com/ivama-dev/fonado-windows/releases/tag/v0.1.4" HorizontalAlignment="Left" FontSize="13"/>
        </StackPanel>
        <Grid x:Name="PhonePanel" Visibility="Collapsed">
         <StackPanel x:Name="DialpadPanel" Spacing="22" MaxWidth="340" HorizontalAlignment="Stretch" VerticalAlignment="Center">

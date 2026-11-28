@@ -7,4 +7,6 @@
   <ItemGroup><Compile Include="../../Fonado.Windows/Compatibility/*.cs" Link="Compatibility/%(Filename)%(Extension)" /></ItemGroup>
   <ItemGroup><Compile Include="../ApiRequestAssertions.cs" Link="ApiRequestAssertions.cs" /></ItemGroup>
  <ItemGroup><Compile Include="../../Fonado.Windows/Desktop/TrayIconIdentity.cs" Link="TrayIconIdentity.cs" /></ItemGroup>
+ <ItemGroup><Compile Include="../../Fonado.Windows/Desktop/StartupLaunchPolicy.cs" Link="StartupLaunchPolicy.cs" /></ItemGroup>
+ <ItemGroup><Compile Include="../../Fonado.Windows/Desktop/StartupRecoveryPolicy.cs" Link="StartupRecoveryPolicy.cs" /></ItemGroup>
 </Project>

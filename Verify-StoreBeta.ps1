@@ -94,6 +94,15 @@ try {
         $manifest.Package.Identity.ProcessorArchitecture -ne 'x64') { throw 'Store package identity does not match Fonado.' }
     if ($manifest.Package.Applications.Application.Executable -ne 'Fonado.Windows.exe' -or
         $manifest.Package.Applications.Application.EntryPoint -ne 'Windows.FullTrustApplication') { throw 'Expected the regular full-trust desktop entry point.' }
+    $startupNamespaces = [Xml.XmlNamespaceManager]::new($manifest.NameTable)
+    $startupNamespaces.AddNamespace('p', 'http://schemas.microsoft.com/appx/manifest/foundation/windows10')
+    $startupNamespaces.AddNamespace('startup', 'http://schemas.microsoft.com/appx/manifest/uap/windows10/5')
+    $startupExtensions = @($manifest.SelectNodes('/p:Package/p:Applications/p:Application/p:Extensions/startup:Extension[@Category="windows.startupTask"]', $startupNamespaces))
+    if ($startupExtensions.Count -ne 1 -or $startupExtensions[0].Executable -ne 'Fonado.Windows.exe' -or
+        $startupExtensions[0].EntryPoint -ne 'Windows.FullTrustApplication') { throw 'Missing or unexpected Windows startup extension.' }
+    $startupTasks = @($startupExtensions[0].SelectNodes('startup:StartupTask', $startupNamespaces))
+    if ($startupTasks.Count -ne 1 -or $startupTasks[0].TaskId -ne 'FonadoStartup' -or
+        $startupTasks[0].Enabled -ne 'true' -or $startupTasks[0].DisplayName -ne 'Fonado') { throw 'The package must preserve the reviewed default-enabled Fonado startup task.' }
     $deviceFamily = $manifest.Package.Dependencies.TargetDeviceFamily
     if ($deviceFamily.Name -ne 'Windows.Desktop' -or $deviceFamily.MinVersion -ne '10.0.19041.0') { throw 'Unexpected Windows target.' }
     $crtDependency = @($manifest.Package.Dependencies.PackageDependency | Where-Object Name -eq $crtPin.name)

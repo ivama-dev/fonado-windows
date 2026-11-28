@@ -6,7 +6,7 @@ Keep the registered package name in the manifest unchanged; the user-facing name
 
 ```powershell
 ./Build-StoreBeta.ps1 -Restore
-./Verify-StoreBeta.ps1 -UploadPath "C:\path\Fonado.Windows_0.1.3.0_x64.msixupload" -ReportPath "C:\path\package-check.json"
+./Verify-StoreBeta.ps1 -UploadPath "C:\path\Fonado.Windows_0.1.4.0_x64.msixupload" -ReportPath "C:\path\package-check.json"
 ```
 
 The build creates an unsigned Release/x64 Store upload candidate, with the .NET runtime bundled and Windows App SDK plus Microsoft VCLibs Desktop as framework dependencies. Restore Fonado's pinned source-built SDK runtime and original notices before packaging; see [SDK-SOURCES.md](SDK-SOURCES.md). Build outputs, signing keys and SDK DLLs must not be committed. The verifier checks identity, runtime resources, provenance and exclusion of development/private files; it does not replace installation or certification.

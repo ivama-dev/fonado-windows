@@ -1,4 +1,14 @@
-# Fonado Windows 0.1.3
+# Fonado Windows 0.1.4
+
+Adds **Mit Windows starten** and **Im Hintergrund starten** under **Konto → Fenster & Infobereich**. Both preferences default to enabled. The existing minimize-to-tray preference is preserved, and explicit startup opt-outs survive restarts.
+
+The packaged desktop app declares an enabled Windows startup task. Windows activates this default after the first application launch; the installation alone does not start the app. The unpackaged local build registers a quoted command for the current Windows user on its first launch. Windows user/policy decisions are respected, and unrelated existing startup registrations are not overwritten.
+
+An automatic Windows startup restores the saved account without initially activating the main window. Required sign-in/company selection or an unavailable tray reveals the window. Temporary account-network failures can recover silently when the network returns. A deliberate launch always opens the main view, including when another instance is already in the tray.
+
+The 0.1.4 source and local build are a separate update from the submitted 0.1.3 Store package. They do not change the 0.1.3 source tag or certification submission. See [background startup details](DESKTOP-BACKGROUND.md).
+
+## Previous Fonado Windows 0.1.3
 
 Account, authentication and provisioning requests now use `https://api.fonado.ai/v1/`. This removes the dependency on the retired service endpoint that prevented sign-in and account refresh. The API origin is declared separately from persisted installation identifiers; requests do not redirect or fall back to the retired domain.
 

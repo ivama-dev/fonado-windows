@@ -2,7 +2,8 @@ using System.Text.Json;
 
 namespace Fonado.Windows.Desktop;
 
-public sealed record DesktopSettings(int Version = 1, bool MinimizeToTray = true);
+public sealed record DesktopSettings(int Version = 1, bool MinimizeToTray = true,
+    bool StartWithWindows = true, bool StartMinimized = true, bool StartupInitialized = false);
 
 public sealed class DesktopSettingsStore(string directory)
 {

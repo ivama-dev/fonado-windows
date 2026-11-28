@@ -35,6 +35,7 @@ public sealed partial class MainWindow
         Closed += (_, _) =>
         {
             NetworkInformation.NetworkStatusChanged -= NetworkStatusChanged;
+            StopStartupRecovery();
             activityTimer?.Stop(); availabilityTimer?.Stop(); shellRecoveryTimer?.Stop(); tray?.Dispose(); miniCall?.DisposeWindow(); quickAccess?.DisposeWindow();
         };
         if (previewMode) return;
@@ -102,7 +103,7 @@ public sealed partial class MainWindow
             var store = new DesktopSettingsStore(previewMode ? Path.Combine(AppContext.BaseDirectory, "qa", "desktop") : UserDataDirectory);
             desktopSettings = store.Load(); desktopSettingsStore = store;
         }
-        catch { desktopSettings = new(MinimizeToTray: false); ShowNotice("Die Fenstereinstellung konnte nicht geladen werden. Fonado bleibt beim Minimieren in der Taskleiste.", InfoBarSeverity.Informational); }
+        catch { desktopSettings = new(MinimizeToTray: false, StartWithWindows: false, StartMinimized: false, StartupInitialized: true); ShowNotice("Die Fenstereinstellung konnte nicht geladen werden. Fonado bleibt beim Minimieren in der Taskleiste.", InfoBarSeverity.Informational); }
         applyingDesktopSettings = true;
         MinimizeToTraySwitch.IsOn = desktopSettings.MinimizeToTray;
         MinimizeToTraySwitch.IsEnabled = desktopSettingsStore is not null;
@@ -221,6 +222,7 @@ public sealed partial class MainWindow
     private void NetworkStatusChanged(object sender) => DispatcherQueue.TryEnqueue(ScheduleRegistrationRefresh);
     private void ScheduleRegistrationRefresh()
     {
+        if (TryScheduleStartupRecovery()) return;
         if (closed || closingWithEngine || engine is null || configuration is null) return;
         if (snapshot.InCall) { reconnectAfterCall = true; return; }
         _ = RefreshRegistrationSafelyAsync();
