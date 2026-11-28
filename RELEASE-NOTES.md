@@ -8,7 +8,15 @@ The packaged desktop app declares an enabled Windows startup task. Windows activ
 
 An automatic Windows startup restores the saved account without initially activating the main window. Required sign-in/company selection or an unavailable tray reveals the window. Temporary account-network failures can recover silently when the network returns. A deliberate launch always opens the main view, including when another instance is already in the tray.
 
-The 0.1.4 source and local build are a separate update from the submitted 0.1.3 Store package. They do not change the 0.1.3 source tag or certification submission. See [background startup details](DESKTOP-BACKGROUND.md).
+See [background startup details](DESKTOP-BACKGROUND.md).
+
+## 0.1.4 validation and publication
+
+As of **28 November 2026**, the exact Store package **0.1.4.0** has been submitted as Submission 3. Partner Center shows **Update in certification**: submission complete, pre-processing in progress, and certification and publishing not yet started. Publication is automatic after Microsoft approval. **0.1.3 remains the live Store version** while this update is reviewed.
+
+The submitted package is built from commit `56d11ab352b2ad03c9d59fe7ac76bb132bce86ac`, pinned by tag `v0.1.4`. Independent archive review verified the generated enabled startup task, assembly version and source commit, all 49 pinned runtime/resource files, 2,426 notice files and unchanged framework dependencies. The exact upload SHA-256 is `0F46C8E4DADE13B46FD31F45D2503FD7E7C77CCA816694613AF50A28B69C6A74`; its MSIX payload SHA-256 is `262E1800D77A1EA74B5D7A2F431BA54C46CA3316B354705D531706818BF3BF36`.
+
+All eight source/unit suites passed on [GitHub's Windows runner for the final commit](https://github.com/ivama-dev/fonado-windows/actions/runs/46164480573), including normal Windows-user DPAPI checks. The geometry/desktop-data regression checks also passed. Final manual window-size/relaunch acceptance and a fresh local WACK run for 0.1.4 were not executed. The earlier 0.1.3 WACK result remains evidence for that earlier package only; it is not a 0.1.4 test result. Microsoft certification remains pending. Later documentation updates do not change the submitted package or its source tag.
 
 ## Previous Fonado Windows 0.1.3
 
@@ -20,7 +28,7 @@ The account-flow and desktop-session regression handlers inspect actual outgoing
 
 ## 0.1.3 validation and publication
 
-As of **28 November 2026**, the [0.1.3 source release](https://github.com/ivama-dev/fonado-windows/releases/tag/v0.1.3) is published, and the exact Store package **0.1.3.0** is submitted to Microsoft for certification. Partner Center confirms submission complete and pre-processing in progress, with automatic publication after approval. Version 0.1.2 remains the public Store version until the update is approved and published.
+As of **28 November 2026**, the [0.1.3 source release](https://github.com/ivama-dev/fonado-windows/releases/tag/v0.1.3) is published, and **0.1.3.0 is the live Microsoft Store version** from Submission 2. The subsequent 0.1.4 update is now in certification as described above. The following validation results apply specifically to the 0.1.3 package.
 
 - All eight source/unit suites passed on [GitHub's Windows runner](https://github.com/ivama-dev/fonado-windows/actions/runs/46151401417), including the normal Windows-user DPAPI checks.
 - The new API's TLS certificate, hostname and read-only health/protected routes were checked independently.
