@@ -6,7 +6,7 @@ Hiding a window leaves the same liblinphone worker/registration alive. It does n
 
 ## Quick-access window
 
-Based on the [Mac menu-bar view](https://github.com/ivama-dev/fonado-macos/blob/3715b719e228aefd757ab6ab0dda2c095a6d692d/macos/fonuMac/MacCallStatusItem.swift), the Windows quick access shows registration, company/extension, incoming-call profile, direct dialing, Favorites/Team/History shortcuts and DND. Incoming and live calls replace direct dialing with caller, status, duration, measured audio level and the applicable answer/mute/hold/end actions. The full conversation view remains available for transfers and consultation.
+Aligned with the [Fonado Mac menu-bar view](https://github.com/ivama-dev/fonado-macos), the Windows quick access shows registration, company/extension, incoming-call profile, direct dialing, Favorites/Team/History shortcuts and DND. Incoming and live calls replace direct dialing with caller, status, duration, measured audio level and the applicable answer/mute/hold/end actions. The full conversation view remains available for transfers and consultation.
 
 The same account context, profile writer, number validator and guarded SIP actions serve both windows. A scope change clears typed numbers and feedback. The existing Windows DND behavior is retained: a company-level DND setting cannot be overridden locally; the view displays the existing explanation. Profile selection uses the shared cloud profiles. Opening the view refreshes profile state without creating a SIP worker.
 

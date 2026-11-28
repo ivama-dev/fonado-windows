@@ -1,10 +1,21 @@
 # Fonado Windows 0.1.3
 
-Account, authentication and provisioning requests now use `https://api.fonado.ai/v1/`. This removes the dependency on the retired `push.dev.fonoo.app` host that prevented sign-in and account refresh. The API origin is declared separately from persisted installation identifiers; requests do not redirect or fall back to the retired domain.
+Account, authentication and provisioning requests now use `https://api.fonado.ai/v1/`. This removes the dependency on the retired service endpoint that prevented sign-in and account refresh. The API origin is declared separately from persisted installation identifiers; requests do not redirect or fall back to the retired domain.
 
 The correction covers email-code/password sign-in, remembered-device verification and refresh, remote logout, company provisioning, team, device profiles and call history. Existing package identity, local account/device storage and service capability identifiers are preserved. SIP identity, registrar, STUN and TURN values continue to come from validated provisioning and are not rewritten by the client.
 
-The account-flow and desktop-session regression handlers inspect actual outgoing request URIs for the exact HTTPS host and port, including the separate logout request builder. The tests use synthetic responses and do not make account or telephone calls. Local test results and any skipped Windows DPAPI checks are recorded separately; a packaged 0.1.3 build still needs its own installation and Store acceptance.
+The account-flow and desktop-session regression handlers inspect actual outgoing request URIs for the exact HTTPS host and port, including the separate logout request builder. The tests use synthetic responses and do not make account or telephone calls.
+
+## 0.1.3 validation and publication
+
+As of **28 November 2026**, the [0.1.3 source release](https://github.com/ivama-dev/fonado-windows/releases/tag/v0.1.3) is published, and the exact Store package **0.1.3.0** is submitted to Microsoft for certification. Partner Center confirms submission complete and pre-processing in progress, with automatic publication after approval. Version 0.1.2 remains the public Store version until the update is approved and published.
+
+- All eight source/unit suites passed on [GitHub's Windows runner](https://github.com/ivama-dev/fonado-windows/actions/runs/46151401417), including the normal Windows-user DPAPI checks.
+- The new API's TLS certificate, hostname and read-only health/protected routes were checked independently.
+- The complete Windows App Certification Kit Centennial run on the exact Store MSIX payload returned **PASS**: all **13 required checks passed**, without required failures or warnings. Ten optional checks passed; optional blocked-executable analysis reports static API/string references. Independent review found no named blocked programs or shell scripts bundled.
+- Package validation verified the unchanged pinned SDK/runtime resources and third-party notices. These results do not claim a new signed installation or physical audio/call test for 0.1.3. Earlier 0.1.2 acceptance remains historical evidence; Microsoft certification is separate.
+
+The application source remains pinned to commit `d93d4c021db76c80d606598c8a1afb35d74d5273` by tag `v0.1.3`. Later documentation updates do not change the submitted package or its source tag.
 
 ## Previous 0.1.2 source-build changes
 

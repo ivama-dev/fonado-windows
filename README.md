@@ -2,6 +2,12 @@
 
 Native Windows softphone built with C#, WinUI 3 and a **Fonado source build of liblinphone SDK 5.5.39**. The client uses liblinphone exclusively; its provisioning request declares `sip_engine: "liblinphone"`. All call controls use actual SDK callbacks.
 
+## Download and release status
+
+Install Fonado for Windows from the [Microsoft Store](https://apps.microsoft.com/detail/9NSPVSR5GX14). Find the mobile and desktop clients on the [Fonado apps page](https://fonado.ai/apps/).
+
+As of **28 November 2026**, version **0.1.2** is published in the Store. The **0.1.3** update has been submitted to Microsoft for certification and is configured to publish automatically after approval. Its [source release](https://github.com/ivama-dev/fonado-windows/releases/tag/v0.1.3) is available now. See the [release notes](RELEASE-NOTES.md) for the domain update and completed validation.
+
 ## Features
 
 - Fonado email-code/password sign-in, optional DPAPI-protected remembered login and company/extension provisioning.
@@ -45,7 +51,7 @@ See [background mode and shell status](DESKTOP-BACKGROUND.md), [favorite groups 
 
 Fonado Windows is licensed under **AGPL-3.0-or-later**; see [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md). The upstream SDK tag uses AGPLv3; each component retains its own terms. [SDK source and dependency information](SDK-SOURCES.md) records the selected inputs and Fonado build changes.
 
-The current publication is source code. Microsoft Store distribution additionally requires the corresponding SDK/dependency sources and build information for the shipped binaries, third-party notices, a signed-package acceptance test and Store certification. Source publication itself is not Store approval. [Store build instructions](STORE-BETA.md) describe the packaging process.
+This repository distributes source code. Microsoft Store distribution additionally requires the corresponding SDK/dependency sources and build information for the shipped binaries, third-party notices, package acceptance and Store certification. Source publication itself is not Store approval. [Store build instructions](STORE-BETA.md) describe the packaging process.
 
 Account and provisioning requests use `https://api.fonado.ai/v1/`; customer-portal links use `https://app.fonado.ai/kunden/`. SIP and media servers are supplied by validated company provisioning.
 
@@ -57,4 +63,4 @@ The Microsoft client ID and Store/package identities in the source are public ap
 
 The brand, executable, solution, C# namespaces, assets and current documentation use **Fonado**. The canonical repository is [ivama-dev/fonado-windows](https://github.com/ivama-dev/fonado-windows), and customer-portal links use `https://app.fonado.ai/kunden/`. [Branding details](FONADO-BRANDING.md) document the smaller, left-aligned main wordmark and the notification-area artwork.
 
-Existing Store identity, service protocol identifiers and encrypted-cache keys remain compatible with existing installations. They are isolated in `Compatibility/ExistingInstallation.cs` and the package manifest. Historical source permalinks keep their original paths. The source release does not deploy the backend or change existing accounts.
+Existing Store identity, service protocol identifiers and encrypted-cache keys remain compatible with existing installations. They are isolated in `Compatibility/ExistingInstallation.cs` and the package manifest. These persisted values are compatibility identifiers, and changing them requires a separately tested migration. Published source tags remain pinned to the exact released code. The source release does not deploy the backend or change existing accounts.
