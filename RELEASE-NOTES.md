@@ -1,4 +1,12 @@
-# Fonado Windows 0.1.2
+# Fonado Windows 0.1.3
+
+Account, authentication and provisioning requests now use `https://api.fonado.ai/v1/`. This removes the dependency on the retired `push.dev.fonoo.app` host that prevented sign-in and account refresh. The API origin is declared separately from persisted installation identifiers; requests do not redirect or fall back to the retired domain.
+
+The correction covers email-code/password sign-in, remembered-device verification and refresh, remote logout, company provisioning, team, device profiles and call history. Existing package identity, local account/device storage and service capability identifiers are preserved. SIP identity, registrar, STUN and TURN values continue to come from validated provisioning and are not rewritten by the client.
+
+The account-flow and desktop-session regression handlers inspect actual outgoing request URIs for the exact HTTPS host and port, including the separate logout request builder. The tests use synthetic responses and do not make account or telephone calls. Local test results and any skipped Windows DPAPI checks are recorded separately; a packaged 0.1.3 build still needs its own installation and Store acceptance.
+
+## Previous 0.1.2 source-build changes
 
 This revision retains the Fonado branding, artwork without the AI suffix and Manrope font with its OFL license. Project names, executable, C# namespaces, UI text and documentation use Fonado.
 

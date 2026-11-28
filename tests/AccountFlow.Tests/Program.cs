@@ -75,17 +75,22 @@ catch (AccountException ex)
     Check(ex.Message.Contains("Mit Passwort anmelden"), "Password-only account needs actionable guidance");
 }
 Check(handler.Remaining == 0, "Not all responses consumed");
-Console.WriteLine("PASS: email/password authentication, explicit liblinphone provisioning, device/tenant isolation, TLS/SRTP validation, session expiry and logout.");
+foreach (var path in new[] { "/v1/account/code", "/v1/account/verify", "/v1/account/password", "/v1/account/me", "/v1/cloud/me", "/v1/cloud/device-configuration" })
+    Check(handler.RequestPaths.Contains(path), "Missing real API request coverage: " + path);
+Console.WriteLine("PASS: exact Fonado HTTPS API host for email/password authentication and provisioning; device/tenant isolation, TLS/SRTP validation and session expiry.");
 
 sealed class QueueHandler : HttpMessageHandler
 {
     private readonly Queue<(string Path, string Json, Action<HttpRequestMessage>? Check, HttpStatusCode Status)> queue = new();
+    public readonly HashSet<string> RequestPaths = [];
     public int Remaining => queue.Count;
     public void Add(string path, string json, Action<HttpRequestMessage>? check = null, HttpStatusCode status = HttpStatusCode.OK)
         => queue.Enqueue((path, json, check, status));
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        ApiRequestAssertions.Check(request);
+        RequestPaths.Add(request.RequestUri!.AbsolutePath);
         if (request.Method == HttpMethod.Post)
         {
             // The Python account service rejects POST bodies without Content-Length.

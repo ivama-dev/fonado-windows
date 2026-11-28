@@ -117,6 +117,21 @@ try
     handler.Next = _ => Task.FromResult(FakeHandler.Response("{}", HttpStatusCode.Unauthorized));
     await Reject(() => client.GetAccountAsync(default)); Check(!client.SignedIn && store.Saved is null, "Confirmed revocation clears credentials");
 
+    // Revocation has its own request builder; it must use the same approved
+    // HTTPS authority, while still clearing the local session before HTTP.
+    store.Saved = Session(); Check(client.Restore(), "Session for device logout");
+    handler.Next = async request =>
+    {
+        Check(request.Method == HttpMethod.Post && request.RequestUri!.AbsolutePath == "/v1/account/logout", "Device logout endpoint/method");
+        Check(request.Headers.Authorization?.Parameter == new string('a', 43), "Device logout bearer missing");
+        using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync());
+        Check(body.RootElement.GetProperty("device_id").GetString() == device, "Device logout scope");
+        Check(!client.SignedIn && store.Saved is null, "Local sign-out must precede remote logout");
+        return FakeHandler.Response("{}");
+    };
+    await client.RevokeDeviceAsync(default);
+    Check(!client.SignedIn && store.Saved is null, "Device logout must keep credentials cleared");
+
     // A delayed authenticated response must not revive a logged-out session.
     store.Saved = Session(); client.Restore(); var release = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
     handler.Next = _ => release.Task; var delayed = client.GetAccountAsync(default); client.SignOut(); release.SetResult(FakeHandler.Response(summary));
@@ -142,7 +157,9 @@ try
     try { team.Validate("tenant-A", "user-A"); throw new Exception("Foreign private devices accepted"); } catch (AccountException) { }
     team.Members[1].PersonalDevices = []; team.Members[1].Number = "sip:101@evil.example";
     try { team.Validate("tenant-A", "user-A"); throw new Exception("SIP injection accepted"); } catch (AccountException) { }
-    Console.WriteLine("PASS: " + (args.Contains("--skip-dpapi") ? "DPAPI skipped (requires Windows user context); " : "DPAPI; ") + "restart, rotation recovery/coalescing/revocation, stale-response rejection, legacy compatibility, scoped history, vCards and team isolation.");
+    foreach (var path in new[] { "/v1/account/me", "/v1/account/device/verify", "/v1/account/verify", "/v1/account/device/refresh", "/v1/account/logout" })
+        Check(handler.RequestPaths.Contains(path), "Missing real API request coverage: " + path);
+    Console.WriteLine("PASS: " + (args.Contains("--skip-dpapi") ? "DPAPI skipped (requires Windows user context); " : "DPAPI; ") + "exact Fonado HTTPS API host for device verification, session refresh and logout; restart, rotation recovery/coalescing/revocation, stale-response rejection, legacy compatibility, scoped history, vCards and team isolation.");
 }
 catch (Exception ex) { Console.Error.WriteLine("FAIL: " + ex.Message); return 1; }
 finally { foreach (var file in Directory.GetFiles(folder)) File.Delete(file); Directory.Delete(folder); }
@@ -158,7 +175,14 @@ sealed class MemoryStore : IDeviceSessionStore
 }
 sealed class FakeHandler : HttpMessageHandler
 {
+    public readonly System.Collections.Concurrent.ConcurrentBag<string> RequestPaths = new();
     public Func<HttpRequestMessage, Task<HttpResponseMessage>> Next = _ => throw new Exception("Unexpected HTTP request");
     public static HttpResponseMessage Response(string json, HttpStatusCode status = HttpStatusCode.OK) => new(status) { Content = new StringContent(json) };
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) { ct.ThrowIfCancellationRequested(); return Next(request); }
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        ApiRequestAssertions.Check(request);
+        RequestPaths.Add(request.RequestUri!.AbsolutePath);
+        return Next(request);
+    }
 }

@@ -47,7 +47,9 @@ Fonado Windows is licensed under **AGPL-3.0-or-later**; see [LICENSE](LICENSE) a
 
 The current publication is source code. Microsoft Store distribution additionally requires the corresponding SDK/dependency sources and build information for the shipped binaries, third-party notices, a signed-package acceptance test and Store certification. Source publication itself is not Store approval. [Store build instructions](STORE-BETA.md) describe the packaging process.
 
-See [release notes](RELEASE-NOTES.md) for the Fonado 0.1.2 changes and validation scope.
+Account and provisioning requests use `https://api.fonado.ai/v1/`; customer-portal links use `https://app.fonado.ai/kunden/`. SIP and media servers are supplied by validated company provisioning.
+
+See [release notes](RELEASE-NOTES.md) for the Fonado 0.1.3 changes and validation scope.
 
 The Microsoft client ID and Store/package identities in the source are public application identifiers. No client secret, SIP password, bearer/refresh token, customer contact/history file, SSH key or signing key belongs in this repository.
 

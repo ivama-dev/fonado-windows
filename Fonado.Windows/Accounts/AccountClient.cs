@@ -102,7 +102,7 @@ public sealed class DeviceSipEngine { public string Engine { get; set; } = ""; }
 
 public sealed partial class AccountClient : IDisposable
 {
-    private static readonly Uri Endpoint = ExistingInstallation.ServiceEndpoint;
+    private static readonly Uri Endpoint = ServiceEndpoints.ApiBaseUri;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower
