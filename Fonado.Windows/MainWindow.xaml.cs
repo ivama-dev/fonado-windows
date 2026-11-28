@@ -3,7 +3,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using System.Net.Mail;
-using Windows.Graphics;
 using Windows.System;
 
 namespace Fonado.Windows;
@@ -26,7 +25,6 @@ public sealed partial class MainWindow : Window
         InitializeDirectory();
         InitializeNavigation();
         DesktopNavigation.SelectedItem = DialpadTab;
-        AppWindow.Resize(new SizeInt32(900, 740));
         Closed += (_, _) => { StopPresence(); StopHistorySync(); StopMicrophoneMeter(); StopSpeakerTest(); closed = true; operation?.Cancel(); _ = StopSipAsync(); configuration?.ClearSecrets(); account.Dispose(); };
 #if FONADO_DESIGN_PREVIEW
         Title = "Fonado · Designvorschau";
@@ -42,6 +40,7 @@ public sealed partial class MainWindow : Window
         RenderDestination();
 #endif
         InitializeDesktop();
+        InitializeWindowGeometry();
         InitializeMicrosoftContacts();
         ((FrameworkElement)Content).Loaded += RestoreSessionOnLoaded;
     }

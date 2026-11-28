@@ -9,4 +9,5 @@
  <ItemGroup><Compile Include="../../Fonado.Windows/Desktop/TrayIconIdentity.cs" Link="TrayIconIdentity.cs" /></ItemGroup>
  <ItemGroup><Compile Include="../../Fonado.Windows/Desktop/StartupLaunchPolicy.cs" Link="StartupLaunchPolicy.cs" /></ItemGroup>
  <ItemGroup><Compile Include="../../Fonado.Windows/Desktop/StartupRecoveryPolicy.cs" Link="StartupRecoveryPolicy.cs" /></ItemGroup>
+ <ItemGroup><Compile Include="../../Fonado.Windows/Desktop/WindowGeometry.cs" Link="WindowGeometry.cs" /></ItemGroup>
 </Project>

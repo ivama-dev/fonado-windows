@@ -19,6 +19,7 @@ As of **28 November 2026**, version **0.1.2** is published in the Store. The **0
 - Audio device selection, measured microphone levels, local hearing/speaker tests and a compact call window.
 - Configurable minimize-to-tray, native status badges/quick actions, taskbar overlays, hide-on-close, network/resume registration refresh and one app instance.
 - Windows sign-in startup and background startup, both enabled by default, with explicit opt-outs under **Konto → Fenster & Infobereich**. Manual launches open the main window.
+- A compact main-window default that fits the current screen, remembered manual resizing/maximized state and a compact dialpad on shorter displays.
 
 This repository contains the Windows application, tests, assets and build scripts. The Fonado backend and Apple/Android clients are separate projects. Using Fonado services requires an active Fonado account, an assigned extension and company permissions. Publishing the client does not grant access to those services.
 

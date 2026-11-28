@@ -1,5 +1,7 @@
 # Fonado Windows 0.1.4
 
+The main window now opens at a compact, useful size within the current monitor's work area. Its normal size and maximized state are remembered separately from startup preferences, with DPI-aware sizing and a safe fit when the display changes. Reopening from the tray preserves a maximized window. A more compact dialpad layout keeps the call controls accessible on shorter screens.
+
 Adds **Mit Windows starten** and **Im Hintergrund starten** under **Konto → Fenster & Infobereich**. Both preferences default to enabled. The existing minimize-to-tray preference is preserved, and explicit startup opt-outs survive restarts.
 
 The packaged desktop app declares an enabled Windows startup task. Windows activates this default after the first application launch; the installation alone does not start the app. The unpackaged local build registers a quoted command for the current Windows user on its first launch. Windows user/policy decisions are respected, and unrelated existing startup registrations are not overwritten.

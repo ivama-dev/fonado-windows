@@ -85,7 +85,8 @@ public sealed partial class MainWindow
     {
         if (closed) return;
         quickAccess?.Hide();
-        if (AppWindow.Presenter is OverlappedPresenter presenter) presenter.Restore();
+        if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } presenter) presenter.Restore();
+        PrepareWindowForShow();
         AppWindow.Show(); Activate(); miniCall?.AppWindow.Hide();
         tray?.RefreshTaskbar(true);
     }

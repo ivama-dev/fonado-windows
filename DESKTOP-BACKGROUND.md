@@ -14,6 +14,10 @@ Microsoft references: [StartupTask and enabled packaged desktop defaults](https:
 
 ## Minimize and close behavior
 
+The main view defaults to 900 × 720 logical pixels, clamped to the current monitor's taskbar-free work area with a small margin. Normal dimensions are stored in DPI-independent units in a separate `window-geometry.json`, along with the maximized preference. Manual resizing is saved after a short debounce and flushed on exit. Minimized/tray dimensions never replace the last normal size. Invalid or unsupported geometry files remain untouched.
+
+Manual opening preserves an already maximized view and restores a minimized presenter only when needed. Saved maximization is deferred until the main view is deliberately shown, so background Windows startup stays hidden. Display/DPI changes fit the window back inside a usable work area. The dialpad uses smaller spacing on short screens while retaining its full-sized number and call buttons; longer account/contact views remain scrollable.
+
 **Konto → Fenster & Infobereich** provides a saved switch for minimizing Fonado into the notification area. It is enabled by default. When disabled, minimizing keeps the normal taskbar button. Closing the main window continues to hide Fonado in the notification area; **Fonado beenden** remains the explicit exit action and asks before ending a live call.
 
 Hiding a window leaves the same liblinphone worker/registration alive. It does not sign out, change an incoming-call profile or start a second SIP engine. The compact call window remains available for incoming/live calls. A first-use, silent shell hint per app run explains how to reopen Fonado. Left click or keyboard activation of the icon opens the quick-access window; double click opens the main window. A tray failure restores/retains the window; open dialogs prevent hiding it. The feature does not wake an exited process or a sleeping/offline PC.

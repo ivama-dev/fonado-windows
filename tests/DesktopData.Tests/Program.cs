@@ -15,6 +15,7 @@ var folder = Path.Combine(Path.GetTempPath(), "fonado-desktop-tests-" + Guid.New
 try
 {
     StartupTests.Run(Check);
+    WindowGeometryTests.Run(Check);
     await StartupRecoveryTests.Run(Check);
     var desktopStore = new DesktopSettingsStore(folder);
     Check(desktopStore.Load().MinimizeToTray, "Tray mode not enabled by default");
