@@ -10,6 +10,14 @@ The unpackaged Windows candidate was accepted on 29 November 2026: automatic com
 
 Native SDK binaries, framework dependencies, package identity and existing account/device storage remain unchanged. Startup preferences and remembered window size from 0.1.4 are retained.
 
+## 0.1.5 validation and publication
+
+As of **29 November 2026**, the [0.1.5 source release](https://github.com/ivama-dev/fonado-windows/releases/tag/v0.1.5) is published and **0.1.5.0 has been submitted to Microsoft Store as Submission 4**. Partner Center confirms submission complete, pre-processing in progress and automatic publication after approval. **0.1.4 is currently the public Store version** while this update is reviewed.
+
+All eight suites passed on [GitHub's Windows runner for the exact final commit](https://github.com/ivama-dev/fonado-windows/actions/runs/46254867322), including normal Windows-user DPAPI checks. Release/x64 packaging and independent archive review passed. The exact upload SHA-256 is `F4AB6926C244D88E6CF8873885CA50A649378BBC0C79522CA53EF23617F4E2B8`; the MSIX embedded in that upload has SHA-256 `7B7BD3993D69EBD8DD57EB8A466B0DC84D0E92658D415A288826DDC95BCCA18A`. All 49 native runtime/resource files, 2,426 notices, framework references, capabilities and the startup declaration are unchanged from 0.1.4. A fresh local WACK, signed-package installation or physical two-way call result is not claimed for 0.1.5.
+
+The immutable application source tag `v0.1.5` pins commit `8eb0ba6773dac39281ee59053892a20b0bf726f8`, which is also recorded in the packaged assembly's informational version. Later publication-status documentation does not alter that tag or package. Microsoft certification is pending.
+
 ## Previous Fonado Windows 0.1.4
 
 The main window now opens at a compact, useful size within the current monitor's work area. Its normal size and maximized state are remembered separately from startup preferences, with DPI-aware sizing and a safe fit when the display changes. Reopening from the tray preserves a maximized window. A more compact dialpad layout keeps the call controls accessible on shorter screens.
@@ -24,11 +32,11 @@ See [background startup details](DESKTOP-BACKGROUND.md).
 
 ## 0.1.4 validation and publication
 
-As of **28 November 2026**, the exact Store package **0.1.4.0** has been submitted as Submission 3. Partner Center shows **Update in certification**: submission complete, pre-processing in progress, and certification and publishing not yet started. Publication is automatic after Microsoft approval. **0.1.3 remains the live Store version** while this update is reviewed.
+The exact Store package **0.1.4.0** was submitted on **28 November 2026** as Submission 3. Partner Center confirmed it live on **29 November 2026**. It remains the public Store version while 0.1.5 is reviewed.
 
 The submitted package is built from commit `56d11ab352b2ad03c9d59fe7ac76bb132bce86ac`, pinned by tag `v0.1.4`. Independent archive review verified the generated enabled startup task, assembly version and source commit, all 49 pinned runtime/resource files, 2,426 notice files and unchanged framework dependencies. The exact upload SHA-256 is `0F46C8E4DADE13B46FD31F45D2503FD7E7C77CCA816694613AF50A28B69C6A74`; its MSIX payload SHA-256 is `262E1800D77A1EA74B5D7A2F431BA54C46CA3316B354705D531706818BF3BF36`.
 
-All eight source/unit suites passed on [GitHub's Windows runner for the final commit](https://github.com/ivama-dev/fonado-windows/actions/runs/46164480573), including normal Windows-user DPAPI checks. The geometry/desktop-data regression checks also passed. Final manual window-size/relaunch acceptance and a fresh local WACK run for 0.1.4 were not executed. The earlier 0.1.3 WACK result remains evidence for that earlier package only; it is not a 0.1.4 test result. Microsoft certification remains pending. Later documentation updates do not change the submitted package or its source tag.
+All eight source/unit suites passed on [GitHub's Windows runner for the final commit](https://github.com/ivama-dev/fonado-windows/actions/runs/46164480573), including normal Windows-user DPAPI checks. The geometry/desktop-data regression checks also passed. Final manual window-size/relaunch acceptance and a fresh local WACK run for 0.1.4 were not executed. The earlier 0.1.3 WACK result remains evidence for that earlier package only; it is not a 0.1.4 test result. Microsoft certification has completed for 0.1.4. Later documentation updates do not change the submitted package or its source tag.
 
 ## Previous Fonado Windows 0.1.3
 
