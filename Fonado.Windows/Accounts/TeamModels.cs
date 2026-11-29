@@ -19,11 +19,19 @@ public sealed class TeamMember
     public bool Matches(string query) => query.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(word =>
         new[] { Name, Email, Number ?? "" }.Any(field => CultureInfo.CurrentCulture.CompareInfo.IndexOf(field, word, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0));
 }
-public sealed class PersonalDevice
+public sealed partial class PersonalDevice
 {
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
     public string? UserId { get; set; }
+    public string? DeviceType { get; set; }
+    public string? Platform { get; set; }
+    public string? OsVersion { get; set; }
+    public string? Hostname { get; set; }
+    public string? AppVersion { get; set; }
+    public long? LastActiveAt { get; set; }
+    public long? RetiredAt { get; set; }
+    public string? ActivityStatus { get; set; }
     public string? TechnicalStatus { get; set; }
     public bool? Enabled { get; set; }
 }

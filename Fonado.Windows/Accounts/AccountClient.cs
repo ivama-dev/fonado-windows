@@ -6,10 +6,11 @@ using System.Text.Json.Serialization;
 
 namespace Fonado.Windows.Accounts;
 
-public sealed class AccountException(string message, bool sessionExpired = false, int? statusCode = null) : Exception(message)
+public sealed class AccountException(string message, bool sessionExpired = false, int? statusCode = null, string? serviceCode = null) : Exception(message)
 {
     public bool SessionExpired { get; } = sessionExpired;
     public int? StatusCode { get; } = statusCode;
+    public string? ServiceCode { get; } = serviceCode;
 }
 
 public sealed class Membership
@@ -153,11 +154,15 @@ public sealed partial class AccountClient : IDisposable
     public async Task<SipConfiguration> ProvisionAsync(Membership membership, string deviceId, CancellationToken ct)
     {
         if (!membership.CanProvision) throw new AccountException("Für diese Firma werden eine zugewiesene Nebenstelle und ein aktiver Telefoniezugang benötigt.");
+        var device = DeviceInformation.Current();
         for (var attempt = 0; attempt < 10; attempt++)
         {
             var result = await RequestAsync<DeviceConfiguration>("cloud/device-configuration", new
             {
                 tenant_id = membership.Id, device_id = deviceId, sip_engine = "liblinphone",
+                device_name = DeviceInformation.Name, device_type = DeviceInformation.Type,
+                device_platform = DeviceInformation.Platform, device_os_version = device.OsVersion,
+                device_hostname = device.Hostname, device_app_version = device.AppVersion,
                 capabilities = new[] { ExistingInstallation.CloudCapability, "srtp.required" }
             }, ct);
             if (result.Validate(membership.Id, deviceId) is { } configuration) return configuration;
@@ -172,6 +177,7 @@ public sealed partial class AccountClient : IDisposable
         try { return await SendRequestAsync<T>(path, body, ct, authenticated, requestToken); }
         catch (AccountException ex) when (ex.SessionExpired && authenticated && generation == loginGeneration)
         {
+            if (ex.ServiceCode == "device_reauthentication_required") { SignOut(); throw; }
             if (!CanRenew) { SignOut(); throw; }
             await RenewAsync(ct, requestToken);
             try { return await SendRequestAsync<T>(path, body, ct, authenticated); }
@@ -197,6 +203,13 @@ public sealed partial class AccountClient : IDisposable
         if (generation != loginGeneration) throw new OperationCanceledException();
         if (!response.IsSuccessStatusCode)
         {
+            var serviceCode = path == "cloud/device-configuration" && response.StatusCode is
+                HttpStatusCode.BadRequest or HttpStatusCode.Conflict or HttpStatusCode.Unauthorized
+                ? await ReadProvisioningErrorCodeAsync(response.Content, ct) : null;
+            if (serviceCode == "device_limit_reached" && response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Conflict)
+                throw new AccountException("Das Gerätelimit für deine Nebenstelle ist erreicht. Bitte melde ein nicht mehr verwendetes Gerät im Kundenbereich ab und versuche es erneut.", statusCode: (int)response.StatusCode, serviceCode: serviceCode);
+            if (serviceCode == "device_reauthentication_required" && response.StatusCode == HttpStatusCode.Unauthorized)
+                throw new AccountException("Dieses Gerät wurde wegen längerer Inaktivität abgemeldet. Bitte melde dich erneut an, um es wieder einzurichten.", true, 401, serviceCode);
             if (response.StatusCode == HttpStatusCode.Unauthorized && (authenticated || path == "account/device/refresh"))
             {
                 throw new AccountException("Deine Sitzung ist abgelaufen. Bitte melde dich erneut an.", true);
@@ -209,6 +222,7 @@ public sealed partial class AccountClient : IDisposable
                 HttpStatusCode.TooManyRequests => "Zu viele Versuche. Bitte warte einige Minuten.",
                 HttpStatusCode.Conflict when path.StartsWith("cloud/availability/") || path == "cloud/team/name" => "Die Angaben wurden inzwischen geändert. Bitte aktualisieren und erneut speichern.",
                 HttpStatusCode.Conflict => "Deine Nebenstelle ist noch nicht bereit. Bitte versuche es später erneut.",
+                HttpStatusCode.BadRequest when path == "cloud/device-configuration" => "Die Nebenstelle konnte nicht eingerichtet werden. Bitte prüfe die Gerätezuordnung im Kundenbereich oder kontaktiere deinen Administrator. (HTTP 400)",
                 HttpStatusCode.BadRequest => "Bitte prüfe deine Eingabe. Fordere gegebenenfalls einen neuen Code an.",
                 HttpStatusCode.NotFound => "Diese Funktion ist im Kontodienst noch nicht verfügbar.",
                 _ => "Der Kontodienst ist momentan nicht erreichbar. Bitte versuche es erneut."
@@ -222,6 +236,37 @@ public sealed partial class AccountClient : IDisposable
             return result;
         }
         catch (JsonException) { throw new AccountException("Die Antwort des Kontodienstes konnte nicht gelesen werden."); }
+    }
+    private static async Task<string?> ReadProvisioningErrorCodeAsync(HttpContent content, CancellationToken ct)
+    {
+        // Only a bounded, known machine code is accepted. Service text, response
+        // bodies and credentials are never shown or logged by this path.
+        const int limit = 4096;
+        if (content.Headers.ContentLength is > limit) return null;
+        try
+        {
+            using var stream = await content.ReadAsStreamAsync(ct);
+            var bytes = new byte[limit + 1];
+            var length = 0;
+            while (length < bytes.Length)
+            {
+                var read = await stream.ReadAsync(bytes.AsMemory(length), ct);
+                if (read == 0) break;
+                length += read;
+            }
+            if (length > limit) return null;
+            using var json = JsonDocument.Parse(bytes.AsMemory(0, length));
+            if (json.RootElement.ValueKind != JsonValueKind.Object ||
+                !json.RootElement.TryGetProperty("code", out var code) || code.ValueKind != JsonValueKind.String) return null;
+            return code.GetString() switch
+            {
+                "device_limit_reached" => "device_limit_reached",
+                "device_reauthentication_required" => "device_reauthentication_required",
+                _ => null
+            };
+        }
+        catch (JsonException) { return null; }
+        catch (IOException) { return null; }
     }
     public void Dispose() { loginGeneration++; token = ""; remembered = null; http.Dispose(); }
 }

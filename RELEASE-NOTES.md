@@ -1,4 +1,16 @@
-# Fonado Windows 0.1.4
+# Fonado Windows 0.1.5
+
+Windows setup now supplies bounded operating-system, computer-name and application-version information to the account service. Device information and last server-confirmed activity are shown in the personal call-profile editor when available; older device records clearly show missing information. Archived devices remain visible and cannot be selected for ringing.
+
+Setup distinguishes the device limit from an expired device sign-in. A full device list keeps the account signed in and directs the user to device management. A device explicitly retired by the service requires a fresh sign-in; silent token refresh cannot bypass that requirement. Older servers' generic setup errors no longer suggest requesting an unrelated email code.
+
+The associated service supports per-company device retirement after 30 days, with registration/call/activity safeguards and retained archive records. This is managed in the customer portal. The Windows update adds the compatible metadata and error handling; it does not choose or enable a company's policy.
+
+The unpackaged Windows candidate was accepted on 29 November 2026: automatic company/extension setup and SIP registration succeeded, then a regular quit/relaunch restored the connection without manual setup. Device metadata was visible in the customer portal. No new physical audio/call acceptance is claimed for this update. All eight local source/unit suites passed, with the two Windows-user DPAPI checks explicitly skipped in the isolated local environment. Package validation, CI and Microsoft certification results are recorded separately for the final release artifact.
+
+Native SDK binaries, framework dependencies, package identity and existing account/device storage remain unchanged. Startup preferences and remembered window size from 0.1.4 are retained.
+
+## Previous Fonado Windows 0.1.4
 
 The main window now opens at a compact, useful size within the current monitor's work area. Its normal size and maximized state are remembered separately from startup preferences, with DPI-aware sizing and a safe fit when the display changes. Reopening from the tray preserves a maximized window. A more compact dialpad layout keeps the call controls accessible on shorter screens.
 

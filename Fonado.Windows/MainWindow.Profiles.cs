@@ -147,13 +147,13 @@ public sealed partial class MainWindow
                         }
                         row.Children.Add(choices);
                         row.Children.Add(ProfileText(profile.IsStandard ? "Alle eigenen Geräte · auch neue Geräte" : devices.Length + " Geräte ausgewählt"));
-                        row.Children.Add(ProfileText(devices.Length > 0 ? string.Join(" · ", devices.Select(d => d.Name + (d.Enabled == false ? " (deaktiviert)" : ""))) : "Keine Geräte ausgewählt – eingehende Anrufe klingeln nicht."));
+                        row.Children.Add(ProfileText(devices.Length > 0 ? string.Join(" · ", devices.Select(d => d.DisplayLabel)) : "Keine Geräte ausgewählt – eingehende Anrufe klingeln nicht."));
                         if (profile.IsStandard) row.Children.Add(ProfileText("Deaktivierte oder abgemeldete Geräte bleiben ausgeschlossen."));
                         form.Children.Add(new Border { Child = row, Padding = new Thickness(14), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(active ? 2 : 1),
                             BorderBrush = new SolidColorBrush(active ? Microsoft.UI.ColorHelper.FromArgb(255, 110, 74, 217) : Microsoft.UI.ColorHelper.FromArgb(255, 232, 228, 238)) });
                     }
                     var add = new Button { Content = "Profil anlegen", IsEnabled = current.Settings.Profiles.Length < 20, Style = SendCodeButton.Style };
-                    add.Click += (_, _) => { isNew = true; editing = new() { Id = "p" + Guid.NewGuid().ToString("N"), DeviceIds = current.OwnDevices.Select(d => d.Id).ToArray() }; dialog.Hide(); };
+                    add.Click += (_, _) => { isNew = true; editing = new() { Id = "p" + Guid.NewGuid().ToString("N"), DeviceIds = current.OwnDevices.Where(d => !d.IsRetired).Select(d => d.Id).ToArray() }; dialog.Hide(); };
                     form.Children.Add(add);
                     var refresh = new Button { Content = "Aktualisieren" };
                     refresh.Click += async (_, _) =>
@@ -187,7 +187,11 @@ public sealed partial class MainWindow
         var selected = new Dictionary<string, CheckBox>();
         foreach (var device in current.OwnDevices)
         {
-            var box = new CheckBox { Content = device.Name + (device.Enabled == false ? " · Deaktiviert" : ""), IsChecked = profile.DeviceIds?.Contains(device.Id) == true };
+            var content = new StackPanel { Spacing = 3 };
+            content.Children.Add(ProfileText(device.DisplayLabel));
+            content.Children.Add(ProfileText(device.InformationLabel));
+            var box = new CheckBox { Content = content, IsChecked = !device.IsRetired && profile.DeviceIds?.Contains(device.Id) == true, IsEnabled = !device.IsRetired };
+            AutomationProperties.SetName(box, device.DisplayLabel + ", " + device.InformationLabel);
             selected[device.Id] = box; form.Children.Add(box);
         }
         if (selected.Count == 0) form.Children.Add(ProfileText("Deinem Konto sind noch keine eigenen Geräte zugewiesen."));

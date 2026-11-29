@@ -8,7 +8,7 @@
     <Title>Fonado</Title>
     <AssemblyTitle>Fonado</AssemblyTitle>
     <Product>Fonado</Product>
-    <Version>0.1.4</Version>
+    <Version>0.1.5</Version>
     <Description>Fonado – Damit Gespräche mehr bewegen.</Description>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\Fonado.ico</ApplicationIcon>
