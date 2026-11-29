@@ -209,7 +209,7 @@ public sealed partial class AccountClient : IDisposable
             if (serviceCode == "device_limit_reached" && response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Conflict)
                 throw new AccountException("Das Gerätelimit für deine Nebenstelle ist erreicht. Bitte melde ein nicht mehr verwendetes Gerät im Kundenbereich ab und versuche es erneut.", statusCode: (int)response.StatusCode, serviceCode: serviceCode);
             if (serviceCode == "device_reauthentication_required" && response.StatusCode == HttpStatusCode.Unauthorized)
-                throw new AccountException("Dieses Gerät wurde wegen längerer Inaktivität abgemeldet. Bitte melde dich erneut an, um es wieder einzurichten.", true, 401, serviceCode);
+                throw new AccountException("Dieses Gerät wurde abgemeldet. Bitte melde dich erneut an, um es wieder einzurichten.", true, 401, serviceCode);
             if (response.StatusCode == HttpStatusCode.Unauthorized && (authenticated || path == "account/device/refresh"))
             {
                 throw new AccountException("Deine Sitzung ist abgelaufen. Bitte melde dich erneut an.", true);
