@@ -10,6 +10,12 @@ $ErrorActionPreference = 'Stop'
 & (Join-Path $PSScriptRoot 'Restore-NativeSdk.ps1') -VerifyOnly
 $sourceManifest = [xml](Get-Content -LiteralPath (Join-Path $PSScriptRoot 'Fonado.Windows\Package.appxmanifest') -Raw)
 $expectedIdentity = $sourceManifest.Package.Identity
+$sourceApplication = $sourceManifest.Package.Applications.Application
+$sourceProject = [xml](Get-Content -LiteralPath (Join-Path $PSScriptRoot 'Fonado.Windows\Fonado.Windows.csproj') -Raw)
+$sourceVersion = $sourceProject.SelectSingleNode('/Project/PropertyGroup/Version').InnerText
+if ($expectedIdentity.Name -ne 'Fonoo.fonoo' -or $expectedIdentity.Publisher -ne 'CN=650F94F0-5748-40C0-A4DB-FE00BDA46215' -or
+    $sourceApplication.Id -ne 'App') { throw 'The registered Fonado Store identity must be preserved.' }
+if (([Version]$expectedIdentity.Version).ToString(3) -ne ([Version]$sourceVersion).ToString(3)) { throw 'Application and MSIX versions do not agree.' }
 $crtPin = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'store-frameworks.json') -Raw | ConvertFrom-Json
 & (Join-Path $PSScriptRoot 'Restore-StoreDependencies.ps1') -VerifyOnly
 Add-Type -AssemblyName System.IO.Compression
@@ -92,7 +98,8 @@ try {
         $manifest.Package.Identity.Publisher -ne $expectedIdentity.Publisher -or
         $manifest.Package.Identity.Version -ne $expectedIdentity.Version -or
         $manifest.Package.Identity.ProcessorArchitecture -ne 'x64') { throw 'Store package identity does not match Fonado.' }
-    if ($manifest.Package.Applications.Application.Executable -ne 'Fonado.Windows.exe' -or
+    if ($manifest.Package.Applications.Application.Id -ne $sourceApplication.Id -or
+        $manifest.Package.Applications.Application.Executable -ne 'Fonado.Windows.exe' -or
         $manifest.Package.Applications.Application.EntryPoint -ne 'Windows.FullTrustApplication') { throw 'Expected the regular full-trust desktop entry point.' }
     $startupNamespaces = [Xml.XmlNamespaceManager]::new($manifest.NameTable)
     $startupNamespaces.AddNamespace('p', 'http://schemas.microsoft.com/appx/manifest/foundation/windows10')
@@ -119,6 +126,8 @@ try {
         identity = $manifest.Package.Identity.Name
         publisher = $manifest.Package.Identity.Publisher
         version = $manifest.Package.Identity.Version
+        applicationVersion = $sourceVersion
+        applicationId = $manifest.Package.Applications.Application.Id
         architecture = 'x64'
         windowsMinimum = $deviceFamily.MinVersion
         dotnetRuntime = @($runtime.includedFrameworks | Where-Object name -eq 'Microsoft.NETCore.App')[0].version

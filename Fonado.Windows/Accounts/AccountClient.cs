@@ -19,6 +19,7 @@ public sealed class Membership
     public string Name { get; set; } = "";
     [JsonPropertyName("extension")] public string? Extension { get; set; }
     public Trial? Trial { get; set; }
+    [JsonPropertyName("addressbook")] public AddressBookStatus? AddressBook { get; set; }
     [JsonIgnore] public string DisplayName => $"{Name} · Nebenstelle {Extension ?? "nicht zugewiesen"}";
     [JsonIgnore] public bool CanProvision => !string.IsNullOrWhiteSpace(Extension) && Trial is { Expired: false };
 }

@@ -14,7 +14,7 @@ else { & (Join-Path $PSScriptRoot 'Restore-NativeSdk.ps1') -VerifyOnly }
 if ($Restore) { & (Join-Path $PSScriptRoot 'Restore-StoreDependencies.ps1') }
 else { & (Join-Path $PSScriptRoot 'Restore-StoreDependencies.ps1') -VerifyOnly }
 $project = Join-Path $PSScriptRoot 'Fonado.Windows\Fonado.Windows.csproj'
-if (-not $OutputDirectory) { $OutputDirectory = Join-Path $PSScriptRoot 'Fonado.Windows\AppPackages\StoreBeta' }
+if (-not $OutputDirectory) { $OutputDirectory = Join-Path $PSScriptRoot 'artifacts\store' }
 $buildDirectory = [IO.Path]::GetFullPath($OutputDirectory)
 $binaryDirectory = Join-Path $buildDirectory 'bin'
 $packageDirectory = Join-Path $buildDirectory 'packages'

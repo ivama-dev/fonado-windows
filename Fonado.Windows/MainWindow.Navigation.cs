@@ -54,6 +54,7 @@ public sealed partial class MainWindow
             if ((DesktopNavigation.SelectedItem as NavigationViewItem)?.Tag as string == "recents") _ = SyncHistoryAsync();
             if ((DesktopNavigation.SelectedItem as NavigationViewItem)?.Tag as string == "team" && teamSnapshot is null && configuration is not null)
                 _ = RunAsync(RefreshTeamAsync);
+            if (IsAddressBookSelected) _ = OpenAddressBookAsync();
         }
     }
 
@@ -76,12 +77,15 @@ public sealed partial class MainWindow
         RecentsPanel.Visibility = !showAccount && destination == "recents" ? Visibility.Visible : Visibility.Collapsed;
         var showContacts = !showAccount && destination == "contacts";
         ContactsPanel.Visibility = showContacts ? Visibility.Visible : Visibility.Collapsed;
-        // Contacts own their scroll viewport so the list receives the actual page height.
-        PageScroll.Visibility = showContacts ? Visibility.Collapsed : Visibility.Visible;
+        var showAddressBook = !showAccount && IsAddressBookSelected;
+        AddressBookPanel.Visibility = showAddressBook ? Visibility.Visible : Visibility.Collapsed;
+        // Both directories manage their own scroll viewport.
+        PageScroll.Visibility = showContacts || showAddressBook ? Visibility.Collapsed : Visibility.Visible;
         TeamPanel.Visibility = !showAccount && destination == "team" ? Visibility.Visible : Visibility.Collapsed;
         DndButton.Visibility = ready && !previewMode ? Visibility.Visible : Visibility.Collapsed;
         UpdateNavigationSidebar();
         RefreshActivityCadence();
+        QueueVisibleHistoryNames();
 
     }
 

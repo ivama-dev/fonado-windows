@@ -24,6 +24,7 @@ public sealed partial class MainWindow : Window
         InitializeTelephony();
         InitializeDirectory();
         InitializeNavigation();
+        InitializeAddressBook();
         DesktopNavigation.SelectedItem = DialpadTab;
         Closed += (_, _) => { StopPresence(); StopHistorySync(); StopMicrophoneMeter(); StopSpeakerTest(); closed = true; operation?.Cancel(); _ = StopSipAsync(); configuration?.ClearSecrets(); account.Dispose(); };
 #if FONADO_DESIGN_PREVIEW
@@ -167,6 +168,7 @@ public sealed partial class MainWindow : Window
     private async Task LoadAccountAsync(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
+        ResetAddressBookScope();
         challenge = "";
         Code.Text = "";
         Password.Password = "";
@@ -197,6 +199,7 @@ public sealed partial class MainWindow : Window
         };
         if (configuration is not null && memberships.Any(m => m.Id == activeTenant && m.CanProvision))
         {
+            BeginAddressBookScope(memberships.First(m => m.Id == activeTenant));
             _ = RestoreMicrosoftContactsAsync(accountId);
             refreshAccountAfterCall = false; choosingCompany = false; Status.Text = snapshot.Status; RenderDestination(); return;
         }
@@ -225,6 +228,7 @@ public sealed partial class MainWindow : Window
     private async Task ProvisionAsync(Membership membership, CancellationToken ct)
     {
         if (snapshot.InCall) throw new AccountException("Bitte beende zuerst das laufende Gespräch, bevor du die Firma wechselst.");
+        ResetAddressBookScope();
         Status.Text = "Deine Nebenstelle wird eingerichtet …";
         var next = await account.ProvisionAsync(membership, DeviceId(), ct);
         if (ct.IsCancellationRequested) { next.ClearSecrets(); ct.ThrowIfCancellationRequested(); }
@@ -241,6 +245,7 @@ public sealed partial class MainWindow : Window
         PhonePanel.Visibility = Visibility.Visible;
         LoadFavorites(membership.Id);
         LoadHistory(membership.Id);
+        BeginAddressBookScope(membership);
         try { await ApplyAvailabilityAsync(await account.GetAvailabilityAsync(activeTenant, accountId, ct)); }
         catch (AccountException ex) when (!ex.SessionExpired) { /* Older services can provision SIP before directory APIs are deployed. */ }
         catch (HttpRequestException) { /* SIP setup can proceed while presence is temporarily unreachable. */ }
@@ -284,6 +289,8 @@ public sealed partial class MainWindow : Window
     }
     private void ResetSession()
     {
+        operation?.Cancel();
+        ResetAddressBookScope();
         StopPresence();
         microsoftShutdown = ForgetMicrosoftContactsAsync();
         _ = StopSipAsync();
@@ -297,7 +304,7 @@ public sealed partial class MainWindow : Window
         activeTenant = ""; choosingCompany = false; refreshAccountAfterCall = false; RenderHistory(); RenderContacts();
         profileMenu?.Hide(); RenderProfileButton();
         manualDoNotDisturb = false;
-        TeamList.ItemsSource = null; TeamDetailPanel.Visibility = Visibility.Collapsed;
+        SetTeamRows(null); TeamDetailPanel.Visibility = Visibility.Collapsed;
         accountId = "";
         CallPanel.Visibility = Visibility.Collapsed;
         SignOutButton.IsEnabled = true;

@@ -7,6 +7,7 @@
   <Compile Include="../../Fonado.Windows/Telephony/ContactDirectory.cs" Link="ContactDirectory.cs"/>
   <Compile Include="../../Fonado.Windows/Telephony/DialNumber.cs" Link="DialNumber.cs"/>
   <Compile Include="../../Fonado.Windows/Telephony/TeamPresence.cs" Link="TeamPresence.cs"/>
+  <Compile Include="../../Fonado.Windows/Desktop/AddressBookLookupGate.cs" Link="AddressBookLookupGate.cs"/>
  </ItemGroup>
   <ItemGroup><Compile Include="../../Fonado.Windows/Compatibility/*.cs" Link="Compatibility/%(Filename)%(Extension)" /></ItemGroup>
 </Project>

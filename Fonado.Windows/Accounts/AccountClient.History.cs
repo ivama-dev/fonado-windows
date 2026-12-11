@@ -6,19 +6,20 @@ public sealed class CloudHistoryEntry
 {
     public string Id { get; set; } = "";
     public string Number { get; set; } = "";
+    public string Name { get; set; } = "";
     public bool Incoming { get; set; }
     public long StartedAt { get; set; }
     public int DurationSeconds { get; set; }
     public string Outcome { get; set; } = "";
     public CallHistoryEntry ToLocal()
     {
-        if (!Guid.TryParse(Id, out _) || Number.Length is < 1 or > 64 ||
+        if (!Guid.TryParse(Id, out _) || Name is null || Name.Length > 256 || Name.Any(char.IsControl) || Number.Length is < 1 or > 64 ||
             (Number != "anonymous" && !System.Text.RegularExpressions.Regex.IsMatch(Number, @"^\+?[0-9*#]{1,64}$")) ||
             StartedAt <= 0 || StartedAt > DateTimeOffset.UtcNow.AddMinutes(1).ToUnixTimeSeconds() ||
             DurationSeconds is < 0 or > 604800 || Outcome is not ("completed" or "missed" or "failed") ||
             (Outcome == "missed" && !Incoming) || (Outcome != "completed" && DurationSeconds != 0))
             throw new AccountException("Die gemeinsame Anrufliste enthält einen ungültigen Eintrag.");
-        return new(Id, Number, Incoming, DateTimeOffset.FromUnixTimeSeconds(StartedAt), DurationSeconds, Outcome);
+        return new CallHistoryEntry(Id, Number, Incoming, DateTimeOffset.FromUnixTimeSeconds(StartedAt), DurationSeconds, Outcome) { Name = Name };
     }
 }
 

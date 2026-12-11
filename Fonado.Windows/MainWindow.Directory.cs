@@ -5,8 +5,6 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Windows.ApplicationModel.Contacts;
-using Windows.Storage;
-using Windows.Storage.Pickers;
 using Windows.Security.Authorization.AppCapabilityAccess;
 
 namespace Fonado.Windows;
@@ -29,9 +27,14 @@ public sealed partial class MainWindow
     private void InitializeDirectory()
     {
         InitializePresence();
+        InitializeHistoryAddressBook();
         try { windowsContactCapability = AppCapability.Create("contacts"); windowsContactCapability.AccessChanged += WindowsContactAccessChanged; }
         catch { /* Unsupported capability queries never request additional permissions. */ }
-        Closed += (_, _) => { if (windowsContactCapability is not null) windowsContactCapability.AccessChanged -= WindowsContactAccessChanged; };
+        Closed += (_, _) =>
+        {
+            StopTeamPictures();
+            if (windowsContactCapability is not null) windowsContactCapability.AccessChanged -= WindowsContactAccessChanged;
+        };
         historyTimer = DispatcherQueue.CreateTimer(); historyTimer.Interval = TimeSpan.FromSeconds(15);
         historyTimer.Tick += async (_, _) => await SyncHistoryAsync();
         availabilityTimer = DispatcherQueue.CreateTimer(); availabilityTimer.Interval = TimeSpan.FromSeconds(15);
@@ -56,7 +59,7 @@ public sealed partial class MainWindow
         activeTenant = tenant; history.Clear(); historyStore = null; teamSnapshot = null; availability = null;
         profileMenu?.Hide(); RenderProfileButton();
         _ = RestoreMicrosoftContactsAsync(accountId);
-        TeamList.ItemsSource = null; TeamDetailPanel.Visibility = Visibility.Collapsed; TeamCompany.Text = CompanyName.Text;
+        SetTeamRows(null); TeamDetailPanel.Visibility = Visibility.Collapsed; TeamCompany.Text = CompanyName.Text;
         TeamMessage.Text = "Lade dein Firmenverzeichnis.";
         try { var store = new CallHistoryStore(UserDataDirectory, accountId, tenant); history.AddRange(store.Load()); historyStore = store; }
         catch { ShowNotice("Die Anrufliste konnte nicht geladen werden. Die gespeicherte Datei bleibt erhalten."); }
@@ -79,9 +82,12 @@ public sealed partial class MainWindow
     {
         var query = HistorySearch.Text.Trim();
         var missedOnly = HistoryFilter.SelectedItem == MissedHistoryFilter;
-        var rows = history.Where(c => (!missedOnly || (c.Incoming && c.Outcome == "missed")) &&
-            c.Number.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
-        HistoryList.ItemsSource = rows; HistoryEmpty.Visibility = rows.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        var rows = HistoryDisplayRows().Where(c => (!missedOnly || (c.Entry.Incoming && c.Entry.Outcome == "missed")) &&
+            (c.Number.Contains(query, StringComparison.OrdinalIgnoreCase) || c.Title.Contains(query, StringComparison.OrdinalIgnoreCase))).ToArray();
+        if (HistoryList.ItemsSource is not HistoryDisplayRow[] currentRows || !currentRows.SequenceEqual(rows)) HistoryList.ItemsSource = rows;
+        HistoryEmpty.Visibility = rows.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        QueueVisibleHistoryNames();
+        if (historyDetailsRow is { } details && historyDetailsEntry is { } selected && (details.Entry.Id != selected.Id || details.Entry.Number != selected.Number)) historyDetailsDialog?.Hide();
         HistoryEmpty.Text = missedOnly
             ? query.Length == 0 ? "Keine verpassten Anrufe." : "Keine passenden verpassten Anrufe."
             : history.Count == 0 ? historyRevision is not null
@@ -101,7 +107,7 @@ public sealed partial class MainWindow
     private async void ClearHistoryClicked(object sender, RoutedEventArgs e) => await ConfirmDeleteHistoryAsync(null);
     private async void DeleteHistoryClicked(object sender, RoutedEventArgs e)
     {
-        if (sender is MenuFlyoutItem { Tag: CallHistoryEntry entry }) await ConfirmDeleteHistoryAsync(entry);
+        if (sender is MenuFlyoutItem { Tag: HistoryDisplayRow row } && IsCurrentHistoryRow(row)) await ConfirmDeleteHistoryAsync(row.Entry);
     }
     private async Task ConfirmDeleteHistoryAsync(CallHistoryEntry? entry)
     {
@@ -147,12 +153,12 @@ public sealed partial class MainWindow
         if (snapshot.Registered) await PhoneActionAsync(e => e.DialAsync(normalized));
         else ShowNotice("Die Rufnummer ist ausgewählt. Telefonie ist noch nicht verbunden.", InfoBarSeverity.Informational);
     }
-    private async void HistoryClicked(object sender, ItemClickEventArgs e) { if (e.ClickedItem is CallHistoryEntry call) await CallNumberAsync(call.Number); }
+    private async void HistoryClicked(object sender, ItemClickEventArgs e) { if (e.ClickedItem is HistoryDisplayRow row && IsCurrentHistoryRow(row)) await CallNumberAsync(row.Entry.Number); }
     private async void ContactClicked(object sender, ItemClickEventArgs e) { if (e.ClickedItem is ContactListItem row) await CallNumberAsync(row.Contact.Number); }
     private void ContactFavoriteClicked(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: ContactRow contact } || favoritesStore is null ||
-            (!contacts.Contains(contact) && !outlookContacts.Contains(contact)) || DialNumber.Normalize(contact.Number) is not { } number) return;
+            (!contacts.Contains(contact) && !outlookContacts.Contains(contact) && !IsCurrentAddressBookPhone(contact)) || DialNumber.Normalize(contact.Number) is not { } number) return;
         if (favorites.Any(f => f.Number == number)) return;
         if (SaveFavorites(favorites.Append(new Favorite(Guid.NewGuid().ToString(), contact.Name.Trim(), number))))
             ShowNotice("Kontakt in deinen Favoriten gespeichert.", InfoBarSeverity.Success);
@@ -165,20 +171,24 @@ public sealed partial class MainWindow
         ContactsListPanel.Visibility = sources ? Visibility.Collapsed : Visibility.Visible;
         ContactSourcesPanel.Visibility = sources ? Visibility.Visible : Visibility.Collapsed;
         ContactsViewDescription.Text = sources
-            ? "Verbinde Outlook oder lade Kontakte aus Windows und vCard-Dateien. Alle Kontakte erscheinen gemeinsam in deiner Kontaktliste."
+            ? "Verbinde Outlook oder lade deine Windows-Kontakte. Beide Quellen erscheinen gemeinsam in der Kontaktliste."
             : "Wähle einen Kontakt zum Anrufen oder speichere eine Rufnummer über den Stern in deinen Favoriten.";
     }
+
     private void RenderContacts()
     {
         var all = contacts.Concat(outlookContacts).DistinctBy(c => (c.Name, c.Number)).OrderBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
         var rows = all.Where(c => c.Matches(ContactsSearch.Text)).Select(c => new ContactListItem(c)).ToArray(); ContactsList.ItemsSource = rows;
         UpdateContactFavorites();
+        RefreshAddressBookHistoryNames();
         ContactsEmpty.Visibility = rows.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-        ContactsEmpty.Text = all.Length == 0 ? "Noch keine Kontakte mit wählbarer Rufnummer. Im Reiter „Kontaktquellen“ kannst du Outlook verbinden, Windows-Kontakte laden oder eine vCard-Datei öffnen." : "Keine passenden Kontakte.";
+        ContactsEmpty.Text = all.Length == 0 ? "Noch keine Kontakte mit wählbarer Rufnummer. Unter „Kontaktquellen“ kannst du Outlook verbinden oder Windows-Kontakte laden." : "Keine passenden Kontakte.";
         RenderPresence();
     }
     private void UpdateContactFavorites()
     {
+        UpdateAddressBookFavoriteButtons();
+        RefreshAddressBookHistoryNames();
         if (ContactsList?.ItemsSource is not ContactListItem[] rows) return;
         var numbers = favorites.Select(f => f.Number).ToHashSet(StringComparer.Ordinal);
         foreach (var row in rows) row.UpdateFavoriteState(numbers.Contains(row.Contact.Number), favoritesStore is not null);
@@ -202,7 +212,7 @@ public sealed partial class MainWindow
             windowsContactIds.Clear(); windowsContactIds.UnionWith(contacts.Select(c => c.Id)); CheckWindowsContactAccess();
         }
         catch (OperationCanceledException) { throw; }
-        catch { RemoveWindowsContacts(); throw new AccountException("Windows hat keine Kontakte freigegeben. Prüfe den Kontaktezugriff in den Windows-Einstellungen oder öffne eine vCard-Datei."); }
+        catch { RemoveWindowsContacts(); throw new AccountException("Windows hat keine Kontakte freigegeben. Prüfe den Kontaktezugriff in den Windows-Einstellungen."); }
     });
     private void WindowsContactAccessChanged(AppCapability sender, AppCapabilityAccessChangedEventArgs args) =>
         DispatcherQueue.TryEnqueue(() => { if (!closed) CheckWindowsContactAccess(); });
@@ -219,26 +229,11 @@ public sealed partial class MainWindow
         contacts = contacts.Where(c => !windowsContactIds.Contains(c.Id)).ToArray(); windowsContactIds.Clear();
         RenderContacts(); RefreshPeerDisplay();
     }
-    private async void ImportContactsClicked(object sender, RoutedEventArgs e) => await RunAsync(async ct =>
-    {
-        var tenant = activeTenant; var user = accountId;
-        var picker = new FileOpenPicker(); picker.FileTypeFilter.Add(".vcf");
-        WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
-        var file = await picker.PickSingleFileAsync(); if (file is null) return;
-        ct.ThrowIfCancellationRequested();
-        var properties = await file.GetBasicPropertiesAsync();
-        if (properties.Size > 2_000_000) throw new AccountException("Bitte wähle eine Kontaktdatei mit maximal 2 MB.");
-        var text = await FileIO.ReadTextAsync(file); ct.ThrowIfCancellationRequested();
-        var next = VCardDirectory.Parse(text);
-        if (tenant != activeTenant || user != accountId) throw new OperationCanceledException(ct);
-        contacts = contacts.Concat(next).DistinctBy(c => (c.Name, c.Number)).OrderBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase).Take(10000).ToArray(); RenderContacts();
-        ShowNotice($"{next.Length} Rufnummern aus der Kontaktdatei geladen.", InfoBarSeverity.Success);
-    });
     private async Task RefreshTeamAsync(CancellationToken ct)
     {
         if (activeTenant.Length == 0 || accountId.Length == 0) throw new AccountException("Bitte richte zuerst deine Nebenstelle ein.");
         var tenant = activeTenant; var user = accountId;
-        teamSnapshot = null; TeamList.ItemsSource = null; TeamDetailPanel.Visibility = Visibility.Collapsed; TeamMessage.Text = "Team wird geladen …";
+        teamSnapshot = null; SetTeamRows(null); TeamDetailPanel.Visibility = Visibility.Collapsed; TeamMessage.Text = "Team wird geladen …";
         try
         {
             var next = await account.GetTeamAsync(tenant, user, ct); ct.ThrowIfCancellationRequested();
@@ -271,7 +266,8 @@ public sealed partial class MainWindow
     private void RenderTeam()
     {
         var rows = teamSnapshot?.Members.Where(m => m.Matches(TeamSearch.Text)).OrderBy(m => m.Name, StringComparer.CurrentCultureIgnoreCase).Select(m => new TeamListItem(m)).ToArray() ?? [];
-        TeamList.ItemsSource = rows; TeamMessage.Text = rows.Length == 0 ? "Keine passenden Teammitglieder." : $"{rows.Length} Personen · wähle eine Person für Details";
+        RefreshAddressBookHistoryNames();
+        SetTeamRows(rows); TeamMessage.Text = rows.Length == 0 ? "Keine passenden Teammitglieder." : $"{rows.Length} Personen · wähle eine Person für Details";
         TeamDetailPanel.Visibility = Visibility.Collapsed;
         RenderPresence();
     }

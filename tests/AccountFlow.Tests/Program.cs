@@ -161,12 +161,142 @@ foreach (var path in new[] { "/v1/account/code", "/v1/account/verify", "/v1/acco
     Check(handler.RequestPaths.Contains(path), "Missing real API request coverage: " + path);
 Console.WriteLine("PASS: exact Fonado HTTPS API host for email/password authentication and provisioning; device/tenant isolation, TLS/SRTP validation and session expiry.");
 
+// The address book uses the account session and a company-scoped common
+// Odoo/LDAP contract; these fixtures never contact a service or launch apps.
+Check(AddressBookQuery.TryNormalize("  Anita  ", out var trimmedQuery) && trimmedQuery == "Anita", "Address-book query must trim once before sending");
+Check(AddressBookQuery.TryNormalize("😀😀", out _), "Unicode characters must be counted as scalars, not UTF-16 units");
+Check(AddressBookQuery.TryNormalize(string.Concat(Enumerable.Repeat("😀", 128)), out _), "128 Unicode scalar query must be accepted");
+foreach (var query in new[] { "", "  ", "x", "ab\0cd", "ab\ncd", new string('x', 129), string.Concat(Enumerable.Repeat("😀", 129)), "\ud800a" })
+    Check(!AddressBookQuery.TryNormalize(query, out _), "Invalid address-book query accepted");
+
+var addressBookContactJson = """
+{"id":"1797","name":"Beispiel GmbH, Anita Muster","first_name":"Anita","last_name":"Muster","company":"Beispiel GmbH","email":"anita+buero@example.invalid","function":"Support","street":"Musterstraße 1","street2":"2. Stock","zip":"4020","city":"Linz","country_code":"AT","phones":[{"label":"phone","value":"+43 1 234567"},{"label":"mobile","value":"+43 676 1234567"}],"website":"https://example.invalid/odoo/contacts/1797","thumbnail":"invalid-image"}
+""";
+var addressBookSearchJson = "{\"tenant_id\":\"company-1\",\"contacts\":[" + addressBookContactJson + "],\"truncated\":false}";
+var addressBookStatusJson = "{\"tenant_id\":\"company-1\",\"enabled\":true,\"configured\":true,\"resolve_incoming\":true}";
+var addressBookHandler = new QueueHandler();
+using (var addressBookClient = new AccountClient(addressBookHandler))
+{
+    addressBookHandler.Add("account/verify", "{\"token\":\"addressbook-session\"}");
+    await addressBookClient.VerifyAsync("addressbook-challenge", "123456", default);
+    addressBookHandler.Add("cloud/me", "{\"tenants\":[{\"id\":\"company-1\",\"name\":\"Firma\",\"addressbook\":{\"enabled\":true,\"configured\":false,\"resolve_incoming\":false}},{\"id\":\"company-2\",\"name\":\"Andere Firma\"}]}");
+    var membershipsWithDirectory = await addressBookClient.GetMembershipsAsync(default);
+    Check(membershipsWithDirectory[0].AddressBook is { Enabled: true, CanSearch: false }, "Membership addressbook flags must deserialize with the shared wire name");
+    Check(membershipsWithDirectory[1].AddressBook is null, "Missing membership address book must remain unavailable");
+    addressBookHandler.Add("cloud/addressbook/status", addressBookStatusJson, request =>
+    {
+        Check(request.Headers.Authorization?.ToString() == "Bearer addressbook-session", "Address-book status must use the existing Fonado bearer token");
+        using var body = JsonDocument.Parse(request.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
+        Check(body.RootElement.GetProperty("tenant_id").GetString() == "company-1" && body.RootElement.EnumerateObject().Count() == 1, "Status request must contain only the selected tenant");
+    });
+    Check((await addressBookClient.GetAddressBookStatusAsync("company-1", default)).CanResolve, "Enabled/configured incoming lookup policy missing");
+    addressBookHandler.Add("cloud/addressbook/status", addressBookStatusJson.Replace("\"enabled\":true", "\"enabled\":false"));
+    Check(!(await addressBookClient.GetAddressBookStatusAsync("company-1", default)).CanSearch, "Disabled company cannot search even if configuration exists");
+    addressBookHandler.Add("cloud/addressbook/search", addressBookSearchJson, request =>
+    {
+        using var body = JsonDocument.Parse(request.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
+        Check(body.RootElement.GetProperty("tenant_id").GetString() == "company-1" && body.RootElement.GetProperty("query").GetString() == "Anita", "Search must bind tenant and trimmed query");
+    });
+    var found = (await addressBookClient.SearchAddressBookAsync("company-1", " Anita ", default)).Contacts.Single();
+    Check(found.DisplayName == "Anita Muster" && found.Company == "Beispiel GmbH" && found.Function == "Support", "Extended Odoo fields must stay separate from the title");
+    Check(found.AddressLabel.Contains("Musterstraße 1") && found.AddressLabel.Contains("4020 Linz") && found.AddressLabel.EndsWith("AT"), "Optional address components missing");
+    Check(found.Phones.Select(p => p.DisplayLabel).SequenceEqual(new[] { "Festnetz", "Handy" }), "Odoo phone labels must be localized by kind");
+    Check(AddressBookContact.PhoneLabel("telephoneNumber") == "Festnetz" && AddressBookContact.PhoneLabel("mobilePhone") == "Handy", "LDAP phone labels must share the same actions");
+    Check(new AddressBookContact { Name = "Beispiel GmbH, Anita Muster", Company = "Beispiel GmbH" }.DisplayName == "Anita Muster", "Legacy display name must remove repeated company prefix");
+    Check(new AddressBookContact { Name = "Beispiel GmbH", Company = "Beispiel GmbH" }.DisplayName == "Beispiel GmbH", "Company-only contact must retain its title");
+    var opaqueIdContact = new AddressBookContact { Id = "opaque id ", Name = "Muster" }; opaqueIdContact.Validate();
+    Check(opaqueIdContact.Id == "opaque id ", "Company-scoped contact IDs are opaque and must not be rewritten");
+    addressBookHandler.Add("cloud/addressbook/search", addressBookSearchJson.Replace("\"thumbnail\":\"invalid-image\"", "\"thumbnail\":" + JsonSerializer.Serialize(new string('A', 16_001))));
+    Check((await addressBookClient.SearchAddressBookAsync("company-1", "Anita", default)).Contacts.Single().Thumbnail is null, "Oversized optional image must fall back, not reject contacts");
+    var minimalLdap = "{\"tenant_id\":\"company-1\",\"contacts\":[{\"id\":\"ldap-1\",\"name\":\"LDAP Muster\",\"company\":\"\",\"email\":\"\",\"phones\":[]}],\"truncated\":true}";
+    addressBookHandler.Add("cloud/addressbook/search", minimalLdap);
+    var ldap = await addressBookClient.SearchAddressBookAsync("company-1", "LDAP", default);
+    Check(ldap.Truncated == true && ldap.Contacts.Single().DisplayName == "LDAP Muster" && ldap.Contacts.Single().AddressLabel == "", "Minimal shared LDAP contract must not require Odoo-only fields");
+    addressBookHandler.Add("cloud/addressbook/lookup", "{\"tenant_id\":\"company-1\",\"contact\":null}", request =>
+    {
+        using var body = JsonDocument.Parse(request.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
+        Check(body.RootElement.GetProperty("number").GetString() == "+431234567" && body.RootElement.GetProperty("tenant_id").GetString() == "company-1", "Lookup request lost number/company binding");
+    });
+    Check((await addressBookClient.LookupAddressBookAsync("company-1", "+431234567", default)).Contact is null, "No/ambiguous lookup match is expected, not an error");
+    addressBookHandler.Add("cloud/addressbook/lookup", "{\"tenant_id\":\"company-1\",\"contact\":" + addressBookContactJson + "}");
+    Check((await addressBookClient.LookupAddressBookAsync("company-1", "+431234567", default)).Contact is { DisplayName: "Anita Muster", Thumbnail: null }, "Lookup must retain text but never an unexpected image");
+    foreach (var endpoint in new[] { "status", "search", "lookup" })
+    {
+        var good = endpoint == "status" ? addressBookStatusJson : endpoint == "search" ? addressBookSearchJson : "{\"tenant_id\":\"company-1\",\"contact\":null}";
+        addressBookHandler.Add("cloud/addressbook/" + endpoint, good.Replace("company-1", "company-2"));
+        await Reject(() => endpoint == "status" ? (Task)addressBookClient.GetAddressBookStatusAsync("company-1", default) : endpoint == "search" ? addressBookClient.SearchAddressBookAsync("company-1", "Anita", default) : addressBookClient.LookupAddressBookAsync("company-1", "+431234567", default), "Cross-company address-book response accepted");
+    }
+    addressBookHandler.Add("cloud/addressbook/status", "{\"tenant_id\":\"company-1\",\"enabled\":true,\"configured\":true}");
+    await Reject(() => addressBookClient.GetAddressBookStatusAsync("company-1", default), "Incomplete policy accepted");
+    addressBookHandler.Add("cloud/addressbook/search", addressBookSearchJson.Replace(",\"truncated\":false", ""));
+    await Reject(() => addressBookClient.SearchAddressBookAsync("company-1", "Anita", default), "Missing truncation signal accepted");
+    addressBookHandler.Add("cloud/addressbook/lookup", "{\"tenant_id\":\"company-1\"}");
+    await Reject(() => addressBookClient.LookupAddressBookAsync("company-1", "+431234567", default), "Missing lookup contract accepted as no match");
+    addressBookHandler.Add("cloud/addressbook/search", "{\"tenant_id\":\"company-1\",\"contacts\":[" + string.Join(",", Enumerable.Range(1, 101).Select(id => "{\"id\":\"" + id + "\",\"name\":\"Muster\",\"company\":\"\",\"email\":\"\",\"phones\":[]}")) + "],\"truncated\":false}");
+    await Reject(() => addressBookClient.SearchAddressBookAsync("company-1", "Muster", default), "More than 100 LDAP/Odoo results accepted");
+    foreach (var badQuery in new[] { "x", "ab\0cd", string.Concat(Enumerable.Repeat("😀", 129)) })
+        await Reject(() => addressBookClient.SearchAddressBookAsync("company-1", badQuery, default), "Invalid query reached HTTP");
+    Check(addressBookHandler.Remaining == 0, "Address-book response fixture was not fully consumed");
+}
+
+var mailto = AddressBookContactActions.MailtoUri("anita+buero@example.invalid");
+Check(mailto is not null && mailto.AbsoluteUri == "mailto:anita%2Bbuero@example.invalid" && mailto.Query.Length == 0 && mailto.Fragment.Length == 0, "Mail draft must encode plus and contain exactly one recipient, without headers");
+foreach (var invalidEmail in new[] { "", "anita@example.invalid,bob@example.invalid", "anita@example.invalid;bob@example.invalid", "Anita <anita@example.invalid>", "anita@example.invalid\r\nBcc: other@example.invalid", "anita@example.invalid?cc=other@example.invalid" })
+    Check(AddressBookContactActions.MailtoUri(invalidEmail) is null, "Unsafe recipient or injected header accepted");
+var directOdoo = AddressBookContactActions.WebsiteUri("https://example.invalid/odoo/contacts/1797");
+Check(directOdoo is not null && directOdoo.AbsoluteUri == "https://example.invalid/odoo/contacts/1797" && AddressBookContactActions.WebsiteLabel(directOdoo) == "In Odoo öffnen", "Direct backend Odoo URL must be kept unchanged");
+var regularWebsite = AddressBookContactActions.WebsiteUri("http://example.invalid/company");
+Check(regularWebsite is not null && AddressBookContactActions.WebsiteLabel(regularWebsite) == "Website öffnen", "Regular HTTP website must not be relabeled as an Odoo contact");
+foreach (var invalidWebsite in new[] { "javascript:alert(1)", "mailto:anita@example.invalid", "file:///C:/test", "https://user:password@example.invalid/odoo/contacts/1797", "https:///missing-host", "https://example.invalid/\r\nheader" })
+    Check(AddressBookContactActions.WebsiteUri(invalidWebsite) is null, "Unsafe address-book URL accepted");
+
+var renewalDirectoryHandler = new QueueHandler();
+var renewalDirectoryStore = new MemorySessionStore(new DeviceSession { Token = new string('a', 32), RefreshToken = new string('b', 32), DeviceId = rememberedDeviceId, UserId = "user-1", Email = "user@example.test", ExpiresAt = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds(), DeviceExpiresAt = DateTimeOffset.UtcNow.AddDays(1).ToUnixTimeSeconds() });
+using (var renewingDirectoryClient = new AccountClient(renewalDirectoryHandler, renewalDirectoryStore, rememberedDeviceId))
+{
+    Check(renewingDirectoryClient.Restore(), "Remembered address-book session missing");
+    renewalDirectoryHandler.Add("cloud/addressbook/status", "{}", status: HttpStatusCode.Unauthorized);
+    renewalDirectoryHandler.Add("account/device/refresh", JsonSerializer.Serialize(new { token = new string('c', 32), refresh_token = new string('d', 32), device_id = rememberedDeviceId, user_id = "user-1", email = "user@example.test", expires_at = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds(), device_expires_at = DateTimeOffset.UtcNow.AddDays(1).ToUnixTimeSeconds() }));
+    renewalDirectoryHandler.Add("cloud/addressbook/status", addressBookStatusJson, request => Check(request.Headers.Authorization?.Parameter == new string('c', 32), "Address-book retry must use the renewed Fonado token"));
+    Check((await renewingDirectoryClient.GetAddressBookStatusAsync("company-1", default)).CanSearch && renewingDirectoryClient.SignedIn, "Address book must share existing refresh behavior");
+    Check(renewalDirectoryHandler.Remaining == 0, "Renewal response fixture not consumed");
+}
+using (var delayedDirectoryHandler = new DelayedAddressBookHandler(addressBookSearchJson))
+using (var delayedDirectoryClient = new AccountClient(delayedDirectoryHandler))
+{
+    await delayedDirectoryClient.VerifyAsync("directory-challenge", "123456", default);
+    var oldSearch = delayedDirectoryClient.SearchAddressBookAsync("company-1", "Anita", default);
+    await delayedDirectoryHandler.Entered.Task;
+    delayedDirectoryClient.SignOut();
+    await delayedDirectoryClient.VerifyAsync("directory-challenge", "123456", default);
+    delayedDirectoryHandler.Release.TrySetResult(true);
+    try { await oldSearch; throw new Exception("A late search crossed a logout/re-login boundary"); }
+    catch (OperationCanceledException) { }
+}
+Console.WriteLine("PASS: shared Odoo/LDAP address-book API, Unicode query bounds, tenant/session isolation, refresh, optional fields/images and safe single-recipient mailto/HTTP(S) actions.");
+
 sealed class MemorySessionStore(DeviceSession? value) : IDeviceSessionStore
 {
     public DeviceSession? Value { get; private set; } = value;
     public DeviceSession? Load() => Value;
     public void Save(DeviceSession session) => Value = session;
     public void Clear() => Value = null;
+}
+
+sealed class DelayedAddressBookHandler(string searchResponse) : HttpMessageHandler
+{
+    public TaskCompletionSource<bool> Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public TaskCompletionSource<bool> Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        ApiRequestAssertions.Check(request);
+        if (request.RequestUri!.AbsolutePath == "/v1/account/verify")
+            return new(HttpStatusCode.OK) { Content = new StringContent("{\"token\":\"delayed-test-session\"}") };
+        if (request.RequestUri.AbsolutePath != "/v1/cloud/addressbook/search") throw new Exception("Unexpected delayed request");
+        Entered.TrySetResult(true);
+        await Release.Task; // Intentionally ignores cancellation to exercise stale-reply defenses.
+        return new(HttpStatusCode.OK) { Content = new StringContent(searchResponse) };
+    }
 }
 
 sealed class QueueHandler : HttpMessageHandler

@@ -6,14 +6,14 @@ Native Windows softphone built with C#, WinUI 3 and a **Fonado source build of l
 
 Install Fonado for Windows from the [Microsoft Store](https://apps.microsoft.com/detail/9NSPVSR5GX14). Find the mobile and desktop clients on the [Fonado apps page](https://fonado.ai/apps/).
 
-As of **28 November 2026**, version **0.1.2** is published in the Store. The **0.1.3** update has been submitted to Microsoft for certification and is configured to publish automatically after approval. Its [source release](https://github.com/ivama-dev/fonado-windows/releases/tag/v0.1.3) is available now. See the [release notes](RELEASE-NOTES.md) for the domain update and completed validation.
+**Fonado 0.2.0 / MSIX 0.2.0.0** adds the company Odoo/LDAP address book, scoped caller-name enrichment, team photos and adjustable display scaling. See the [release notes](RELEASE-NOTES.md) for changes and certification status.
 
 ## Features
 
 - Fonado email-code/password sign-in, optional DPAPI-protected remembered login and company/extension provisioning.
 - Dialpad, incoming/outgoing SRTP audio, mute, hold/resume and direct/consultative transfer.
 - Account/company-scoped favorites with personal groups, drag reordering and keyboard-accessible move actions; synchronized call history with All/Missed filters and shared single-call/list deletion.
-- Windows/vCard contacts, read-only personal Outlook/Microsoft 365 mailbox contacts and an internal team directory.
+- Windows contacts, read-only personal Outlook/Microsoft 365 mailbox contacts, an internal team directory and the company Odoo/LDAP address book in the sidebar directly below **Kontakte**. Existing, outgoing and missed calls can display unique directory names while retaining their original callback number and identity.
 - Shared PBX telephone presence in team/internal favorites, scoped counterpart names and a 15-second Unknown fallback.
 - Shared incoming-call device profiles: quick switch, dynamic Standard, create/edit/delete and per-user/company synchronization.
 - Audio device selection, measured microphone levels, local hearing/speaker tests and a compact call window.
@@ -33,6 +33,8 @@ First restore the matching native runtime and notices using [SDK-SOURCES.md](SDK
 ./Start-Dev.ps1 -Restore -BuildOnly
 ./Start-Dev.ps1
 ```
+
+Development binaries default to ignored `artifacts/dev`; pass `-OutputDirectory` to use a shorter absolute directory when needed for Windows path limits. Store binaries and upload packages default to ignored `artifacts/store` and support the same override. Both build scripts explicitly disable synthetic preview fixtures for the normal client.
 
 Managed dependencies are pinned in `Fonado.Windows/packages.lock.json`. The separate native SDK archive, source inputs and SHA-256 pins are recorded in `native-sdk.json`. `Restore-NativeSdk.ps1` verifies the source-built runtime, resources and notices in an ignored `.sdk` cache. It does not fall back to the earlier vendor archive. See [SDK-SOURCES.md](SDK-SOURCES.md) for source/build delivery and restore arguments. SDK binaries are not committed. Choose **Fonado beenden** before rebuilding; closing the main window keeps the app in the notification area.
 
@@ -57,7 +59,7 @@ This repository distributes source code. Microsoft Store distribution additional
 
 Account and provisioning requests use `https://api.fonado.ai/v1/`; customer-portal links use `https://app.fonado.ai/kunden/`. SIP and media servers are supplied by validated company provisioning.
 
-See [release notes](RELEASE-NOTES.md) for Fonado 0.1.5 device information and setup improvements, the 0.1.4 startup options, and their separate validation/publication status.
+See [address-book behavior](ADDRESS-BOOK.md) for the 0.2.0 integration and [release notes](RELEASE-NOTES.md) for the historical device, startup and validation/publication records.
 
 The Microsoft client ID and Store/package identities in the source are public application identifiers. No client secret, SIP password, bearer/refresh token, customer contact/history file, SSH key or signing key belongs in this repository.
 

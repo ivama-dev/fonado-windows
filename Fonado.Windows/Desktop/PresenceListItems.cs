@@ -25,7 +25,7 @@ public sealed class PhonePresenceIndicator : INotifyPropertyChanged
         PropertyChanged?.Invoke(this, new(""));
     }
 }
-public sealed class TeamListItem(TeamMember member)
+public sealed class TeamListItem(TeamMember member) : INotifyPropertyChanged
 {
     public TeamMember Member { get; } = member;
     public string Name => Member.Name;
@@ -33,6 +33,16 @@ public sealed class TeamListItem(TeamMember member)
     public string Initials => Member.Initials;
     public string AvailabilityLabel => Member.AvailabilityLabel;
     public PhonePresenceIndicator Phone { get; } = new();
+    public ImageSource? ProfilePicture { get; private set; }
+    internal bool PictureLoadStarted { get; set; }
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    internal void SetProfilePicture(ImageSource image)
+    {
+        ProfilePicture = image;
+        PropertyChanged?.Invoke(this, new(nameof(ProfilePicture)));
+    }
+
     public override string ToString() => $"{Name} · {Detail} · {Phone.Text} {Phone.Detail}";
 }
 public sealed class FavoriteListItem(Favorite favorite)

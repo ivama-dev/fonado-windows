@@ -4,9 +4,10 @@ public static class DialNumber
 {
     public static string? Normalize(string? input)
     {
-        if (input is not { Length: > 0 and <= 256 }) return null;
+        if (input is not { Length: > 0 and <= 256 } || input.Any(char.IsControl)) return null;
         if (input.StartsWith("tel:", StringComparison.OrdinalIgnoreCase)) input = input[4..];
-        var number = string.Concat(input.Where(c => c is not (' ' or '-' or '(' or ')' or '.' or '\u00a0' or '\u202f' or '\u2009')));
+        input = System.Text.RegularExpressions.Regex.Replace(input.Trim(), @"^(\+43|0043)\s*\(0\)", "$1", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        var number = string.Concat(input.Where(c => c is not (' ' or '-' or '(' or ')' or '.' or '/' or '\u00a0' or '\u202f' or '\u2009')));
         return IsValid(number) ? number : null;
     }
 

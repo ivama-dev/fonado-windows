@@ -1,5 +1,6 @@
 using Fonado.Windows.Accounts;
 using Fonado.Windows.Telephony;
+using Fonado.Windows.Desktop;
 using System.Net;
 using System.Text.Json;
 
@@ -94,7 +95,46 @@ handler.Status = HttpStatusCode.Forbidden;
 try { await client.GetPresenceAsync("company", "self", default); throw new Exception("403 accepted"); } catch (AccountException ex) { Check(ex.StatusCode == 403, "403 missing"); }
 handler.Status = HttpStatusCode.Unauthorized;
 try { await client.GetPresenceAsync("company", "self", default); throw new Exception("401 accepted"); } catch (AccountException ex) { Check(ex.SessionExpired && !client.SignedIn, "Expired session retained"); }
-Console.WriteLine("PASS: authenticated presence API, schema/scope/session isolation, independent 15-second expiry, stale reply rejection, internal favorites, private/ambiguous peers and AT contact matching.");
+// Exercise the actual in-memory incoming-call gate with a delayed, cancellation-
+// ignoring provider. Its result must fit the current identity at completion time.
+var incoming = new AddressBookLookupCall(1, 4, "account", "company", "incoming-one", "+431234567", true, true, true, 0);
+var lookupGate = new AddressBookLookupGate();
+Check(lookupGate.TryBegin(incoming, out var lookupTicket) && lookupGate.NameFor(incoming) is null,
+    "Incoming call waits for remote lookup before showing its ordinary peer");
+Check(!lookupGate.TryBegin(incoming, out _), "Repeated SIP events start duplicate caller lookups");
+Check(lookupGate.TryApply(lookupTicket, incoming with { Incoming = false }, "company", "Anita Muster") &&
+    lookupGate.NameFor(incoming with { Incoming = false }) == "Anita Muster", "Answering the same call rejects its late caller name");
+Check(lookupGate.NameFor(incoming with { LocalNameCount = 1 }) is null &&
+    lookupGate.NameFor(incoming with { LocalNameCount = 2 }) is null, "Remote name overrides existing or ambiguous local contacts");
+
+foreach (var changed in new[] {
+    incoming with { Epoch = 2 }, incoming with { Session = 5 }, incoming with { Owner = "other" },
+    incoming with { Tenant = "other" }, incoming with { CallId = "incoming-two" },
+    incoming with { Peer = "+431234568" }, incoming with { InCall = false },
+    incoming with { Enabled = false }, incoming with { LocalNameCount = 1 }, incoming with { LocalNameCount = 2 } })
+{
+    var gate = new AddressBookLookupGate(); Check(gate.TryBegin(incoming, out var started), "Fixture lookup not started");
+    var delayed = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+    async Task<bool> CompleteLate() => gate.TryApply(started, changed, "company", await delayed.Task);
+    var lateResult = CompleteLate();
+    Check(!lateResult.IsCompleted && gate.NameFor(incoming) is null, "Caller lookup blocks or shows an unfinished response");
+    delayed.SetResult("Old company contact");
+    Check(!await lateResult && gate.NameFor(changed) is null, "Late caller name crossed a call, company, session or permission boundary");
+}
+lookupGate.Reset(); Check(lookupGate.TryBegin(incoming, out lookupTicket), "Lookup does not reset for a new lifetime");
+Check(!lookupGate.TryApply(lookupTicket, incoming, "foreign", "Other contact"), "Foreign response tenant accepted");
+Check(!lookupGate.TryApply(lookupTicket, incoming, "company", null) && !lookupGate.TryBegin(incoming, out _),
+    "Null contact causes a retry loop or replaces the current display");
+Check(!lookupGate.TryApply(lookupTicket, incoming, "company", "Bad\nname"), "Control characters in a caller name accepted");
+var staleTicket = lookupTicket;
+lookupGate.Reset(); Check(lookupGate.TryBegin(incoming, out var replacementTicket), "Replacement lookup missing");
+Check(!lookupGate.TryApply(staleTicket, incoming, "company", "Old result") &&
+    lookupGate.TryApply(replacementTicket, incoming, "company", "Current result"), "Cancelled same-identity lookup resurrected a stale name");
+lookupGate.Update(incoming with { Enabled = false });
+Check(lookupGate.NameFor(incoming) is null && lookupGate.ResolvedName is null, "Disabling address book retains a caller name");
+var noCallId = incoming with { CallId = "" }; Check(!lookupGate.TryBegin(noCallId, out _), "Lookup starts without a stable CallId");
+Check(!lookupGate.TryBegin(incoming with { Incoming = false }, out _), "Outgoing call starts incoming-only lookup");
+Console.WriteLine("PASS: authenticated presence API, schema/scope/session isolation, independent 15-second expiry, stale replies and caller lookup isolation across account, company, CallId, number, permissions and late answer.");
 
 sealed class TestClock : TimeProvider
 {

@@ -6,7 +6,8 @@ namespace Fonado.Windows.Telephony;
 
 public sealed record CallHistoryEntry(string Id, string Number, bool Incoming, DateTimeOffset StartedAt, int DurationSeconds, string Outcome)
 {
-    public string Title => Number == "anonymous" ? "Unbekannte Rufnummer" : Number;
+    public string Name { get; init; } = "";
+    public string Title => !string.IsNullOrWhiteSpace(Name) ? Name : Number == "anonymous" ? "Unbekannte Rufnummer" : Number;
     public string Detail => $"{(Incoming ? "Eingehend" : "Ausgehend")} · {Outcome switch { "missed" => "Verpasst", "declined" => "Abgelehnt", "failed" => "Fehlgeschlagen", _ => "Gespräch" }} · {StartedAt.LocalDateTime:g}";
     public string Duration => DurationSeconds > 0 ? TimeSpan.FromSeconds(DurationSeconds).ToString(DurationSeconds >= 3600 ? @"h\:mm\:ss" : @"m\:ss") : "";
 }
@@ -26,7 +27,7 @@ public sealed class CallHistoryStore
     }
     private static void Validate(CallHistoryEntry[] entries)
     {
-        if (entries.Length > 500 || entries.Any(e => e is null || !Guid.TryParse(e.Id, out _) || string.IsNullOrEmpty(e.Number) || e.Number.Length > 128 || e.DurationSeconds < 0 ||
+        if (entries.Length > 500 || entries.Any(e => e is null || !Guid.TryParse(e.Id, out _) || string.IsNullOrEmpty(e.Number) || e.Number.Length > 128 || e.DurationSeconds < 0 || e.Name is null || e.Name.Length > 256 || e.Name.Any(char.IsControl) ||
             e.Outcome is not ("completed" or "missed" or "declined" or "failed")) || entries.Select(e => e.Id).Distinct().Count() != entries.Length)
             throw new InvalidDataException("Invalid call history");
     }

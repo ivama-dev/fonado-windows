@@ -92,7 +92,7 @@ public sealed partial class MainWindow
                 UpdatePhone(snapshot with { InCall = true, Incoming = true, Peer = "Alex Beispiel", CallId = "preview-tray", Status = "Eingehender Anruf · Designvorschau" });
             ((Microsoft.UI.Xaml.FrameworkElement)Content).Loaded += (_, _) => DispatcherQueue.TryEnqueue(ShowQuickAccess);
         }
-        VerifyProtectedStorage();
+        if (!TryInitializeAddressBookPreview()) VerifyProtectedStorage();
     }
 
     private void SetPresencePreview()

@@ -8,6 +8,8 @@ public sealed class TeamMember
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
     public string Email { get; set; } = "";
+    // The authenticated team snapshot supplies an inline Base64 JPEG, never a remote URL.
+    public string? Picture { get; set; }
     [JsonPropertyName("extension")] public string? Number { get; set; }
     public int PersonalDeviceCount { get; set; }
     public PersonalDevice[] PersonalDevices { get; set; } = [];

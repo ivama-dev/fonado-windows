@@ -8,10 +8,12 @@ foreach (var (input, expected) in new[] {
     ("+43 720 0101010", "+437200101010"),
     ("+43\u00a0720\u202f0101010", "+437200101010"),
     ("+43 (720) 010-1010", "+437200101010"),
+    ("+43 (0)1 234567", "+431234567"), ("0043 (0)1 234567", "00431234567"),
+    ("01 / 234567", "01234567"), ("+43/720/0101010", "+437200101010"),
     ("tel:+43.720.0101010", "+437200101010"),
     (" 101 ", "101"), ("*21 101#", "*21101#") })
     Check(DialNumber.Normalize(input) == expected, "Formatted dial target not normalized correctly");
-foreach (var input in new string?[] { null, "", " ", "+", "sip:+437200101010@other.test", "tel:+437200101010;ext=5", "101;transport=udp", "1 + 01", "++101", "101\r\n", "101\t", "+43/720/0101010", "１２３", new('1', 65), new(' ', 257) })
+foreach (var input in new string?[] { null, "", " ", "+", "sip:+437200101010@other.test", "tel:+437200101010;ext=5", "101;transport=udp", "1 + 01", "++101", "101\r\n", "101\t", "１２３", new('1', 65), new(' ', 257) })
     Check(DialNumber.Normalize(input) is null, "Unsafe formatted dial target accepted");
 var directory = Path.Combine(Path.GetTempPath(), "fonado-favorites-tests-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(directory);

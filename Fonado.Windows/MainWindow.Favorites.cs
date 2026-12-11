@@ -203,9 +203,10 @@ public sealed partial class MainWindow
 
     private void FavoriteGroupThumbStarted(object sender, DragStartedEventArgs args)
     {
-        if (sender is not Thumb { Tag: FavoriteGroupSection { Id: not null } section } thumb || favoritesStore is null || modalOpen) return;
+        if (sender is not Thumb { Tag: FavoriteGroupSection { Id: not null } section } thumb || favoritesStore is null || modalOpen || thumb.Parent is not UIElement parent) return;
         draggedFavoriteGroup = section; favoriteGroupDragStore = favoritesStore;
-        favoriteGroupDragStart = thumb.TransformToVisual((UIElement)Content).TransformPoint(new(args.HorizontalOffset, args.VerticalOffset));
+        // WinUI Thumb offsets and deltas use its parent's logical coordinates.
+        favoriteGroupDragStart = parent.TransformToVisual(Actions).TransformPoint(new(args.HorizontalOffset, args.VerticalOffset));
         favoriteGroupDragX = favoriteGroupDragY = 0;
     }
     private void FavoriteGroupThumbDelta(object sender, DragDeltaEventArgs args)
@@ -215,7 +216,7 @@ public sealed partial class MainWindow
         if (Math.Abs(favoriteGroupDragX) + Math.Abs(favoriteGroupDragY) < 6) return;
         ((Thumb)sender).Opacity = .65;
         ClearFavoriteDropMarker();
-        var point = new global::Windows.Foundation.Point(favoriteGroupDragStart.X + favoriteGroupDragX, favoriteGroupDragStart.Y + favoriteGroupDragY);
+        var point = FavoriteDragHostPoint(favoriteGroupDragX, favoriteGroupDragY);
         if (FavoriteGroupTarget(point) is not { } target) return;
         var marker = target.Element as Border ?? (target.Element as StackPanel)?.Children.OfType<Border>().FirstOrDefault();
         if (marker is null) return;
@@ -227,14 +228,14 @@ public sealed partial class MainWindow
         var target = VisualTreeHelper.FindElementsInHostCoordinates(point, root).OfType<FrameworkElement>()
             .FirstOrDefault(el => el.Tag is FavoriteGroupSection { Id: { } id } && id != draggedFavoriteGroup?.Id);
         if (target?.Tag is not FavoriteGroupSection { Id: { } targetId }) return null;
-        var top = target.TransformToVisual(root).TransformPoint(new(0, 0)).Y;
-        return (targetId, target, point.Y > top + Math.Min(target.ActualHeight, 40) / 2);
+        var middle = target.TransformToVisual(root).TransformPoint(new(0, Math.Min(target.ActualHeight, 40) / 2)).Y;
+        return (targetId, target, point.Y > middle);
     }
     private void FavoriteGroupThumbCompleted(object sender, DragCompletedEventArgs args)
     {
         ((Thumb)sender).Opacity = 1; ClearFavoriteDropMarker();
         var group = draggedFavoriteGroup; var store = favoriteGroupDragStore;
-        var point = new global::Windows.Foundation.Point(favoriteGroupDragStart.X + args.HorizontalChange, favoriteGroupDragStart.Y + args.VerticalChange);
+        var point = FavoriteDragHostPoint(args.HorizontalChange, args.VerticalChange);
         var target = FavoriteGroupTarget(point);
         draggedFavoriteGroup = null; favoriteGroupDragStore = null;
         if (!args.Canceled && group?.Id is { } id && ReferenceEquals(store, favoritesStore) && !modalOpen &&
@@ -250,10 +251,10 @@ public sealed partial class MainWindow
     private Favorite? draggedFavorite;
     private void FavoriteThumbStarted(object sender, DragStartedEventArgs args)
     {
-        if (sender is not Thumb { Tag: Favorite favorite } thumb || favoritesStore is null || modalOpen) return;
+        if (sender is not Thumb { Tag: Favorite favorite } thumb || favoritesStore is null || modalOpen || thumb.Parent is not UIElement parent) return;
         favoriteClickBlockedUntil = Environment.TickCount64 + 500;
         draggedFavorite = favorite; favoriteGroupDragStore = favoritesStore;
-        favoriteGroupDragStart = thumb.TransformToVisual((UIElement)Content).TransformPoint(new(args.HorizontalOffset, args.VerticalOffset));
+        favoriteGroupDragStart = parent.TransformToVisual(Actions).TransformPoint(new(args.HorizontalOffset, args.VerticalOffset));
         favoriteGroupDragX = favoriteGroupDragY = 0;
     }
     private (string? GroupId, string? FavoriteId, Border? Marker, bool After)? FavoriteTarget(global::Windows.Foundation.Point point)
@@ -275,7 +276,7 @@ public sealed partial class MainWindow
         favoriteGroupDragX += args.HorizontalChange; favoriteGroupDragY += args.VerticalChange;
         if (Math.Abs(favoriteGroupDragX) + Math.Abs(favoriteGroupDragY) < 6) return;
         ((Thumb)sender).Opacity = .65; ClearFavoriteDropMarker();
-        var point = new global::Windows.Foundation.Point(favoriteGroupDragStart.X + favoriteGroupDragX, favoriteGroupDragStart.Y + favoriteGroupDragY);
+        var point = FavoriteDragHostPoint(favoriteGroupDragX, favoriteGroupDragY);
         if (FavoriteTarget(point) is { Marker: { } marker } target) SetFavoriteDropMarker(marker, target.After);
     }
     private void FavoriteThumbCompleted(object sender, DragCompletedEventArgs args)
@@ -284,13 +285,16 @@ public sealed partial class MainWindow
         favoriteClickBlockedUntil = Environment.TickCount64 + 500;
         ((Thumb)sender).Opacity = 1; ClearFavoriteDropMarker();
         var favorite = draggedFavorite; var store = favoriteGroupDragStore;
-        var point = new global::Windows.Foundation.Point(favoriteGroupDragStart.X + args.HorizontalChange, favoriteGroupDragStart.Y + args.VerticalChange);
+        var point = FavoriteDragHostPoint(args.HorizontalChange, args.VerticalChange);
         var target = FavoriteTarget(point);
         draggedFavorite = null; favoriteGroupDragStore = null;
         if (!args.Canceled && favorite is not null && ReferenceEquals(store, favoritesStore) && !modalOpen &&
             Math.Abs(args.HorizontalChange) + Math.Abs(args.VerticalChange) >= 6 && target is { } destination)
             SaveFavoriteLibrary(FavoriteGroups.MoveFavorite(FavoriteLibrarySnapshot(), favorite.Id, destination.GroupId, destination.FavoriteId, destination.After));
     }
+    private global::Windows.Foundation.Point FavoriteDragHostPoint(double x, double y) =>
+        Actions.TransformToVisual((UIElement)Content).TransformPoint(new(favoriteGroupDragStart.X + x, favoriteGroupDragStart.Y + y));
+
     private void SetFavoriteDropMarker(Border marker, bool after)
     {
         favoriteDropMarker = marker; favoriteMarkerBackground = marker.Background; favoriteMarkerBrush = marker.BorderBrush; favoriteMarkerThickness = marker.BorderThickness;

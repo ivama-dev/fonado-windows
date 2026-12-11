@@ -22,6 +22,7 @@ public sealed partial class MainWindow
 
     private void InitializeTelephony()
     {
+        Closed += (_, _) => { CancelAddressBookLookup(); addressBookLookup.Reset(); };
         RenderFavoriteRows();
         var keys = new[] { "1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#" };
         for (var i = 0; i < keys.Length; i++)
@@ -107,6 +108,8 @@ public sealed partial class MainWindow
         Number.IsReadOnly = state.InCall;
         PlusButton.IsEnabled = DeleteButton.IsEnabled = !state.InCall;
         UpdateDialButton();
+        // Render the incoming call immediately; enrichment is optional and asynchronous.
+        UpdateAddressBookLookup();
     }
     private void UpdateDialButton()
     {

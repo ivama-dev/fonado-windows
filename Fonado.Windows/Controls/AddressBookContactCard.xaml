@@ -1,0 +1,54 @@
+<UserControl x:Class="Fonado.Windows.Controls.AddressBookContactCard"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+ <UserControl.Resources>
+  <ResourceDictionary>
+   <ResourceDictionary.ThemeDictionaries>
+    <ResourceDictionary x:Key="Light">
+     <SolidColorBrush x:Key="FonadoAddressBookEmail" Color="#556D0D"/>
+    </ResourceDictionary>
+    <ResourceDictionary x:Key="Default">
+     <SolidColorBrush x:Key="FonadoAddressBookEmail" Color="#96B914"/>
+    </ResourceDictionary>
+    <ResourceDictionary x:Key="HighContrast">
+     <SolidColorBrush x:Key="FonadoAddressBookEmail" Color="{ThemeResource SystemColorHotlightColor}"/>
+    </ResourceDictionary>
+   </ResourceDictionary.ThemeDictionaries>
+  </ResourceDictionary>
+ </UserControl.Resources>
+ <Border Background="{ThemeResource FonadoSurface}" BorderBrush="{ThemeResource FonadoLine}" BorderThickness="1" CornerRadius="12" Padding="16">
+  <StackPanel Spacing="12">
+   <Grid ColumnSpacing="12">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+    <PersonPicture x:Name="Picture" Width="48" Height="48" VerticalAlignment="Top"/>
+    <StackPanel Grid.Column="1" Spacing="4">
+     <TextBlock x:Name="ContactTitle" FontWeight="SemiBold" FontSize="17" TextWrapping="Wrap" Foreground="{ThemeResource FonadoInk}"/>
+     <TextBlock x:Name="Company" TextWrapping="Wrap" Foreground="{ThemeResource FonadoMuted}"/>
+     <TextBlock x:Name="Position" TextWrapping="Wrap" Foreground="{ThemeResource FonadoMuted}" FontSize="13"/>
+    </StackPanel>
+   </Grid>
+   <TextBlock x:Name="Address" TextWrapping="Wrap" Foreground="{ThemeResource FonadoMuted}" FontSize="13"/>
+   <HyperlinkButton x:Name="EmailLink" Click="EmailClicked" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Foreground="{ThemeResource FonadoAddressBookEmail}">
+    <TextBlock x:Name="EmailText" TextWrapping="Wrap" Foreground="{ThemeResource FonadoAddressBookEmail}"/>
+   </HyperlinkButton>
+   <ItemsControl x:Name="Phones" HorizontalContentAlignment="Stretch">
+    <ItemsControl.ItemTemplate><DataTemplate>
+     <Grid ColumnSpacing="8" Padding="0,6">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+      <StackPanel Spacing="3" VerticalAlignment="Center">
+       <TextBlock Text="{Binding Contact.Kind}" FontSize="12" Foreground="{ThemeResource FonadoMuted}" TextWrapping="Wrap"/>
+       <TextBlock Text="{Binding Contact.Number}" TextWrapping="Wrap" Foreground="{ThemeResource FonadoInk}"/>
+      </StackPanel>
+      <Button Grid.Column="2" Tag="{Binding Contact}" Click="CallPhoneClicked" MinWidth="36" MinHeight="36" Padding="8" VerticalAlignment="Center" AutomationProperties.Name="Kontakt anrufen" AutomationProperties.HelpText="{Binding Detail}" ToolTipService.ToolTip="{Binding Detail}">
+       <FontIcon Glyph="&#xE717;" FontSize="17" Foreground="{ThemeResource FonadoAccent}"/>
+      </Button>
+      <Button Grid.Column="1" Tag="{Binding Contact}" Click="FavoriteClicked" IsEnabled="{Binding CanAddFavorite}" MinWidth="36" MinHeight="36" Padding="8" VerticalAlignment="Center" Background="Transparent" BorderThickness="0" AutomationProperties.Name="{Binding FavoriteAction}" ToolTipService.ToolTip="{Binding FavoriteAction}">
+       <FontIcon Glyph="{Binding FavoriteGlyph}" FontSize="17" Foreground="{ThemeResource FonadoAccent}"/>
+      </Button>
+     </Grid>
+    </DataTemplate></ItemsControl.ItemTemplate>
+   </ItemsControl>
+   <HyperlinkButton x:Name="WebsiteLink" Click="WebsiteClicked" Padding="0" HorizontalAlignment="Left" Foreground="{ThemeResource FonadoAddressBookEmail}"/>
+  </StackPanel>
+ </Border>
+</UserControl>

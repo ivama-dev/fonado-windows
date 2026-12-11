@@ -21,7 +21,32 @@ try
     Check(desktopStore.Load().MinimizeToTray, "Tray mode not enabled by default");
     desktopStore.Save(new(MinimizeToTray: false));
     Check(!new DesktopSettingsStore(folder).Load().MinimizeToTray, "Desktop mode lost after restart");
-    var desktopPath = Path.Combine(folder, "desktop-settings.json"); File.WriteAllText(desktopPath, "{\"Version\":2,\"MinimizeToTray\":true}");
+    var desktopPath = Path.Combine(folder, "desktop-settings.json");
+    File.WriteAllText(desktopPath, "{\"Version\":1,\"MinimizeToTray\":false,\"StartWithWindows\":false,\"StartMinimized\":false,\"StartupInitialized\":true}");
+    var legacyDesktop = new DesktopSettingsStore(folder).Load();
+    Check(legacyDesktop.ContentZoomPercent == 100 && !legacyDesktop.MinimizeToTray && !legacyDesktop.StartWithWindows &&
+        !legacyDesktop.StartMinimized && legacyDesktop.StartupInitialized, "Legacy zoom migration changed startup preferences");
+    for (var percent = 75; percent <= 150; percent += 5)
+    {
+        Check(DesktopSettings.IsSupportedContentZoom(percent), "Supported zoom rejected");
+        var zoomStore = new DesktopSettingsStore(folder); zoomStore.Load();
+        var next = legacyDesktop with { ContentZoomPercent = percent, StartMinimized = percent == 125 };
+        zoomStore.Save(next);
+        Check(new DesktopSettingsStore(folder).Load() == next, "Zoom or other settings lost after restart");
+    }
+    foreach (var percent in new[] { int.MinValue, 0, 70, 74, 76, 84, 99, 101, 124, 149, 151, 155, int.MaxValue })
+        Check(!DesktopSettings.IsSupportedContentZoom(percent), "Unsupported zoom accepted");
+    File.WriteAllText(desktopPath, "{\"Version\":1,\"MinimizeToTray\":false,\"StartWithWindows\":false,\"StartMinimized\":false,\"StartupInitialized\":true,\"ContentZoomPercent\":175}");
+    var fallbackStore = new DesktopSettingsStore(folder); var fallback = fallbackStore.Load();
+    Check(fallback == legacyDesktop && File.ReadAllText(desktopPath).Contains("175"),
+        "Unsupported numeric zoom did not fall back without changing startup preferences or the original file");
+    fallbackStore.Save(fallback);
+    var beforeInvalidZoomSave = File.ReadAllText(desktopPath);
+    try { fallbackStore.Save(fallback with { ContentZoomPercent = 101 }); throw new Exception("Unsupported zoom saved"); }
+    catch (ArgumentOutOfRangeException) { }
+    Check(File.ReadAllText(desktopPath) == beforeInvalidZoomSave, "Rejected zoom save changed stored preferences");
+    Console.WriteLine("PASS: content zoom defaults, legacy startup preferences, exact supported sizes, restart persistence and unsupported-value fallback.");
+    File.WriteAllText(desktopPath, "{\"Version\":2,\"MinimizeToTray\":true}");
     var invalidDesktop = new DesktopSettingsStore(folder);
     try { invalidDesktop.Load(); throw new Exception("Unsupported settings accepted"); } catch (InvalidDataException) { }
     try { invalidDesktop.Save(new()); throw new Exception("Damaged settings overwritten"); } catch (InvalidOperationException) { }

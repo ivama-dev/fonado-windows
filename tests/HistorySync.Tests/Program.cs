@@ -10,6 +10,12 @@ var id = Guid.NewGuid().ToString();
 var snapshot = new CloudHistorySnapshot { SchemaVersion = 1, TenantId = "company", SelfUserId = "user", Revision = 7,
     Entries = [new() { Id = id, Number = "+437200101010", Incoming = true, StartedAt = DateTimeOffset.UtcNow.AddMinutes(-2).ToUnixTimeSeconds(), DurationSeconds = 43, Outcome = "completed" }] };
 Check(snapshot.Validate("company", "user").Single().DurationSeconds == 43, "Completed incoming call lost");
+snapshot.Entries[0].Name = "Bereits aufgelöster Kontakt";
+var named = snapshot.Validate("company", "user").Single();
+Check(named.Name == "Bereits aufgelöster Kontakt" && named.Title == named.Name && named.Number == "+437200101010" && named.Id == id, "Existing history name lost identity or callback");
+snapshot.Entries[0].Name = "Bad\nname";
+Reject(() => snapshot.Validate("company", "user"), "Control characters in a history name accepted");
+snapshot.Entries[0].Name = "Bereits aufgelöster Kontakt";
 Reject(() => snapshot.Validate("other-company", "user"), "Cross-company history accepted");
 Reject(() => snapshot.Validate("company", "other-user"), "Cross-account history accepted");
 snapshot.Entries = [snapshot.Entries[0], snapshot.Entries[0]];
@@ -42,7 +48,18 @@ try
     // Portable tests use authenticated encryption; the native WinUI preview checks real Windows DPAPI.
     var cache = new CloudHistoryCache(directory, "user", "company", protection: ProtectFixture);
     cache.Save(snapshot);
-    Check(cache.Load()!.Entries.Single().Id == id, "Offline cache round-trip failed");
+    Check(cache.Load()!.Entries.Single().Id == id && cache.Load()!.Entries.Single().Name == "Bereits aufgelöster Kontakt", "Offline named history cache round-trip failed");
+    var localDirectory = Path.Combine(directory, "local");
+    var localStore = new CallHistoryStore(localDirectory, "user", "company");
+    localStore.Load();
+    var localNamed = new CallHistoryEntry(id, "0043 (0)1 234567", true, DateTimeOffset.UtcNow, 0, "missed") { Name = "Bekannter Name" };
+    localStore.Save([localNamed]);
+    var localRestored = localStore.Load().Single();
+    Check(localRestored.Name == "Bekannter Name" && localRestored.Number == localNamed.Number && localRestored.Id == id, "Named local history changed callback or identity");
+    var legacyLocal = new { localNamed.Id, localNamed.Number, localNamed.Incoming, localNamed.StartedAt, localNamed.DurationSeconds, localNamed.Outcome };
+    File.WriteAllText(Directory.GetFiles(localDirectory, "*.json").Single(), JsonSerializer.Serialize(new[] { legacyLocal }));
+    var localLegacy = localStore.Load().Single();
+    Check(localLegacy.Name == "" && localLegacy.Number == localNamed.Number && localLegacy.Id == id, "Legacy history without a name no longer loads");
     Check(new CloudHistoryCache(directory, "other-user", "company").Load() is null, "Account cache isolation failed");
     Check(new CloudHistoryCache(directory, "user", "other-company").Load() is null, "Company cache isolation failed");
     snapshot.NotModified = true;

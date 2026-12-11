@@ -1,4 +1,18 @@
-# Fonado Windows 0.1.5
+# Fonado Windows 0.2.0
+
+Adds the centrally configured company address book in the sidebar directly below **Kontakte**, using the existing Fonado account, active company and `/v1/cloud/addressbook/status`, `/search` and `/lookup` API. Contact cards support available names, company, photo, phone numbers, email and address, with direct call, favorites and the backend-provided **In Odoo öffnen** link.
+
+Team members' photos appear when available. The **Kontakte** page keeps Windows and Outlook sources and removes the vCard import controls. The main view scales from **75% to 150% in 5-point steps** and remembers the chosen size. A Windows menu chevron beside the active call profile opens the profile chooser.
+
+Call-history name enrichment applies to existing incoming, outgoing and missed calls as well as call details. It preserves any existing resolved name, the original phone number, entry identity and callback target. Names from the company directory remain scoped in memory rather than being added to persisted history. Missing or ambiguous matches leave the number visible. Ringing-call lookup is optional under the company's `resolve_incoming` flag and does not delay ringing. Existing local, Outlook, favorite and team names retain priority.
+
+Lookup work is bounded and coalesced, with request spacing, timeout and rate-limit handling. Account/company/session changes clear directory state and reject late results. The matching iOS and Android 0.2.0 branches are behavior references; their visual layout is not copied into the Windows client. See [ADDRESS-BOOK.md](ADDRESS-BOOK.md).
+
+The application version is **0.2.0** and the MSIX identity version is **0.2.0.0**. The registered Store name **Fonoo.fonoo**, publisher **CN=650F94F0-5748-40C0-A4DB-FE00BDA46215**, application ID **App**, Microsoft public application configuration and pinned x64 Linphone SDK **5.5.39** remain unchanged.
+
+Validation and device acceptance for this candidate must be recorded with the actual final commit and package hashes. Historical 0.1.x test, WACK and certification results below do not establish acceptance of 0.2.0. Building an upload package does not upload it or submit certification.
+
+## Previous Fonado Windows 0.1.5
 
 Windows setup now supplies bounded operating-system, computer-name and application-version information to the account service. Device information and last server-confirmed activity are shown in the personal call-profile editor when available; older device records clearly show missing information. Archived devices remain visible and cannot be selected for ringing.
 

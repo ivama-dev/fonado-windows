@@ -109,6 +109,7 @@ public sealed partial class MainWindow
         MinimizeToTraySwitch.IsOn = desktopSettings.MinimizeToTray;
         MinimizeToTraySwitch.IsEnabled = desktopSettingsStore is not null;
         applyingDesktopSettings = false;
+        InitializeContentZoom();
         UpdateShellStatus();
     }
     private void HideInTrayClicked(object sender, RoutedEventArgs e)

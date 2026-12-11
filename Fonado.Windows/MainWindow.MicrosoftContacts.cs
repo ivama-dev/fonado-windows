@@ -181,13 +181,23 @@ public sealed partial class MainWindow
         catch { if (!closed) ShowNotice("Die Microsoft-Verbindung wurde getrennt. Die lokale Speicherung konnte nicht vollständig entfernt werden; bitte Fonado neu starten.", InfoBarSeverity.Warning); }
         finally { current.Dispose(); }
     }
-    private string ContactName(string number)
+    private string[] LocalContactNames(string number)
     {
         var normalized = ContactRow.NormalizeNumber(number);
-        if (normalized is null) return number;
-        var local = favorites.Where(f => f.Number == normalized).Select(f => f.Name).Concat(contacts.Concat(outlookContacts).Where(c => c.Number == normalized).Select(c => c.Name))
-            .Concat(teamSnapshot?.Members.Where(m => m.Number == normalized).Select(m => m.Name) ?? []).Distinct(StringComparer.CurrentCultureIgnoreCase).ToArray();
-        return local.Length == 1 ? local[0] : number;
+        if (normalized is null) return [];
+        static string MatchKey(string? value) => AddressBookLookupNumber.TryNormalize(value, out var key, out _) ? key : DialNumber.Normalize(value) ?? value ?? "";
+        var matchKey = MatchKey(normalized);
+        return favorites.Where(f => MatchKey(f.Number) == matchKey).Select(f => f.Name).Concat(contacts.Concat(outlookContacts).Where(c => MatchKey(c.Number) == matchKey).Select(c => c.Name))
+            .Concat(teamSnapshot is { } team && team.TenantId == activeTenant && team.SelfUserId == accountId
+                ? team.Members.Where(m => MatchKey(m.Number) == matchKey).Select(m => m.Name) : [])
+            .Where(name => !string.IsNullOrWhiteSpace(name)).Distinct(StringComparer.CurrentCultureIgnoreCase).ToArray();
+    }
+    private string ContactName(string number)
+    {
+        var local = LocalContactNames(number);
+        // Keep the existing source priority, including its conservative handling
+        // of ambiguous local names. Remote lookup only fills an absent identity.
+        return local.Length == 1 ? local[0] : local.Length == 0 ? AddressBookCallerName(number) ?? number : number;
     }
     private SipSnapshot DisplaySnapshot => snapshot with { Peer = ContactName(snapshot.Peer), OriginalPeer = ContactName(snapshot.OriginalPeer) };
     private void RefreshPeerDisplay()
