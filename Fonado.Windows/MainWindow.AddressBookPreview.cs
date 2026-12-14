@@ -154,7 +154,9 @@ public sealed partial class MainWindow
             // observable without touching a server, credentials or SIP engine.
             await Task.Delay(TimeSpan.FromMilliseconds(350), ct);
             if (!enabled || !configured) return new() { TenantId = tenant, Contacts = [], Truncated = false };
-            var contacts = PreviewContacts().Where(c => new[] { c.DisplayName, c.Name, c.Company, c.Email }
+            var contacts = PreviewContacts().Append(new AddressBookContact { Id = "quick-test", Name = "Kevin Muster",
+                Phones = [new() { Label = "mobile", Value = "+43123450000" }] })
+                .Where(c => new[] { c.DisplayName, c.Name, c.Company, c.Email }
                 .Concat(c.Phones.Select(p => p.Value)).Any(value => value.Contains(query, StringComparison.OrdinalIgnoreCase))).ToArray();
             var result = new AddressBookSearchResult { TenantId = tenant, Contacts = contacts, Truncated = false };
             result.Validate(tenant);

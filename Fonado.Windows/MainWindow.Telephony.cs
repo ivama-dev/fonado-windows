@@ -47,6 +47,17 @@ public sealed partial class MainWindow
         engine = current;
         var historyTenant = activeTenant; var historyUser = accountId;
         current.CallEnded += entry => DispatcherQueue.TryEnqueue(() => ArchiveCall(entry, historyTenant, historyUser));
+        // The mobile call has a cloud history entry. Never archive its control leg.
+        current.CallPullEnded += () => DispatcherQueue.TryEnqueue(() =>
+        {
+            if (!closed && !closingWithEngine && ReferenceEquals(engine, current) &&
+                activeTenant == historyTenant && accountId == historyUser) _ = RefreshHistoryAfterCallAsync();
+        });
+        current.CallPullFailed += message => DispatcherQueue.TryEnqueue(() =>
+        {
+            if (!closed && !closingWithEngine && ReferenceEquals(engine, current) &&
+                activeTenant == historyTenant && accountId == historyUser) ShowNotice(message);
+        });
         current.Changed += state => DispatcherQueue.TryEnqueue(() =>
         {
             if (!closed && ReferenceEquals(engine, current)) UpdatePhone(state);
@@ -68,6 +79,7 @@ public sealed partial class MainWindow
         if (engine is { } old)
         {
             engine = null;
+            if (!closed) RenderCallPull();
             engineShutdown = old.StopAsync();
         }
         return engineShutdown;
@@ -76,6 +88,8 @@ public sealed partial class MainWindow
     {
         var wasInCall = snapshot.InCall;
         snapshot = state;
+        RenderCallPull();
+        refreshTransferDialog?.Invoke();
         if (state.Incoming && modalOpen) microsoftOperation?.Cancel();
         if (state.InCall) { StopMicrophoneMeter(); StopSpeakerTest(); }
         Status.Text = state.Registered && !state.InCall && !state.DoNotDisturb ? "Verbunden" : state.Status;
@@ -101,7 +115,6 @@ public sealed partial class MainWindow
         HangUpButton.Content = state.Incoming ? "Ablehnen" : state.Consulting ? "Beide Gespräche beenden" : "Auflegen";
         HangUpButton.IsEnabled = AnswerButton.IsEnabled = !callActionPending;
         CallKeypadButton.IsEnabled = state.Active;
-        SignOutButton.IsEnabled = !state.InCall;
         UpdateTeamActions(); UpdateDesktop(wasInCall);
         ReconnectButton.IsEnabled = !state.InCall && !state.Registered;
         ReconnectButton.Visibility = state.Registered || state.InCall ? Visibility.Collapsed : Visibility.Visible;

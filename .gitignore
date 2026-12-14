@@ -9,6 +9,9 @@
 *.pem
 *.key
 *.protected
+session.windows
+session.windows.*.tmp
+session.lock
 *.sqlite*
 *.db
 *.log

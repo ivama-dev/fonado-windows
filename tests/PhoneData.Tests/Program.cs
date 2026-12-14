@@ -1,8 +1,11 @@
 using Fonado.Windows.Telephony;
 
+await SipEngine.CheckTransferAsync();
+await SipEngine.CheckCallPullAsync();
+
 static void Check(bool value, string message) { if (!value) throw new Exception(message); }
 foreach (var number in new[] { "101", "+43744222322", "*21101#" }) Check(DialNumber.IsValid(number), "Valid number rejected");
-foreach (var number in new string?[] { null, "", "+", "#", "sip:101@other.test", "101;transport=udp", "1+01", "++101", "101\r\n", new('1', 65) })
+foreach (var number in new string?[] { null, "", "+", "#", "*89", "sip:101@other.test", "101;transport=udp", "1+01", "++101", "101\r\n", new('1', 65) })
     Check(!DialNumber.IsValid(number), "Invalid dial target accepted");
 foreach (var (input, expected) in new[] {
     ("+43 720 0101010", "+437200101010"),
@@ -22,6 +25,8 @@ try
     var store = new FavoritesStore(directory, "account-A", "tenant-A");
     Check(store.Load().Length == 0, "New store not empty");
     var one = new Favorite("one", "Empfang", "101");
+    store.Save([one, new("legacy", "Alte Funktion", "*89")]);
+    Check(store.Load().Contains(one) && DialNumber.Normalize(store.Load().Last().Number) is null, "Legacy code broke favorites or became callable");
     store.Save(new[] { one });
     Check(new FavoritesStore(directory, "account-A", "tenant-A").Load().Single() == one, "Favorite did not survive restart");
     Check(new FavoritesStore(directory, "account-B", "tenant-A").Load().Length == 0, "Favorites leaked to another account");

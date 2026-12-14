@@ -1,3 +1,16 @@
+# Fonado Windows 0.2.1
+
+The tray search shows separate destinations for extensions, mobile and work numbers. Type a name, use the arrow keys to select a result and press Enter to call. A click also dials the displayed number. Direct dial strings are handled locally.
+
+The active company's address book, including Odoo when configured, contributes results alongside team members, favorites, Windows and connected Outlook contacts. Name searches wait for a short typing pause. Dismissing the tray clears results. Superseded responses cannot change the call target.
+
+- Pick up an eligible mobile call on Windows and use the Windows headset.
+- Find team members by name or extension when transferring a call.
+- Lists expand with the window. Compact navigation leaves more room for names at high zoom.
+- The account page shows the current version and links to changes. Remembered sign-in and sign-out handling have been improved.
+
+This x64 version keeps the existing Microsoft Store identity and the pinned Fonado build of liblinphone 5.5.39. Microsoft controls Store availability after certification.
+
 # Fonado Windows 0.2.0
 
 Adds the centrally configured company address book in the sidebar directly below **Kontakte**, using the existing Fonado account, active company and `/v1/cloud/addressbook/status`, `/search` and `/lookup` API. Contact cards support available names, company, photo, phone numbers, email and address, with direct call, favorites and the backend-provided **In Odoo öffnen** link.

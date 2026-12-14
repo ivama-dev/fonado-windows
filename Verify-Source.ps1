@@ -13,7 +13,7 @@ $files = @(Get-ChildItem -LiteralPath $PSScriptRoot -Recurse -File | Where-Objec
 })
 foreach ($file in $files) {
     $relative = [IO.Path]::GetRelativePath($PSScriptRoot, $file.FullName)
-    if ($file.Extension -match '^\.(protected|pfx|p12|p8|key|pem|sqlite|db|pcap|pcapng|dll|exe|pdb|nupkg|log)$' -or $file.Name -match '^\.env(?:\.|$)|^id_(rsa|ed25519)|secrets?\.json$') {
+    if ($file.Extension -match '^\.(protected|pfx|p12|p8|key|pem|sqlite|db|pcap|pcapng|dll|exe|pdb|nupkg|log)$' -or $file.Name -match '^\.env(?:\.|$)|^id_(rsa|ed25519)|secrets?\.json$|^session\.(?:windows(?:\..+\.tmp)?|lock)$') {
         throw "Private/generated file in source snapshot: $relative"
     }
     if ($file.Extension -in @('.png','.ico','.wav','.ttf')) { continue }

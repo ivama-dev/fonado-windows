@@ -4,6 +4,9 @@ using Fonado.Windows.Desktop;
 using System.Net;
 using System.Text.Json;
 
+await CallPullChecks.RunAsync();
+RevisionChecks.Run();
+
 static void Check(bool ok, string message) { if (!ok) throw new Exception(message); }
 static void Invalid(Action work, string message)
 {
@@ -76,6 +79,57 @@ Check(Display(bad, [permitted, permitted with { Name = "Andere Person" }]).Detai
 Check(Display(bad, [], [new("team:foreign:user", "Private name", "00437200101010")]).Detail == "Mit 00437200101010", "Foreign favorite name leaked");
 Check(TeamPresenceResolver.NumberKey("0101") != TeamPresenceResolver.NumberKey("101"), "Short extension normalized incorrectly");
 Check(TeamPresenceResolver.Display("missing", good, team, [], []).Text == "Telefonstatus unbekannt", "Missing member defaults to idle");
+
+var directory = new TeamSnapshot { TenantId = "company", SelfUserId = "self", Members = [
+    new() { Id = "self", Name = "David Self", Number = "101" },
+    new() { Id = "other", Name = "David No Extension" },
+    new() { Id = "alex", Name = "David Müller", Number = "105" },
+    new() { Id = "mara", Name = "Amelie Davidson", Number = "1050" }] };
+TeamMember[] Find(string query) => TransferDirectory.Search(directory, "company", "self", query);
+Check(Find("  dAv ").Select(m => m.Number).SequenceEqual(["105", "1050"]), "Transfer search order, self or missing extensions");
+Check(Find("mull 10").Single().Id == "alex" && Find("105").First().Id == "alex", "Transfer search by name and extension");
+Check(Find(" ").Select(m => m.Number).SequenceEqual(["1050", "105"]) && Find("zzz").Length == 0,
+    "Initial team list must exclude self and members without extensions");
+Check(TransferDirectory.Search(directory, "foreign", "self", "").Length == 0 &&
+    TransferDirectory.Search(null, "company", "self", "").Length == 0, "Empty search crossed company or missing team");
+var larger = new TeamSnapshot { TenantId = "company", SelfUserId = "self",
+    Members = Enumerable.Range(200, 30).Select(n => new TeamMember { Id = $"u{n}", Number = $"{n}", Name = $"Person {n}" }).ToArray() };
+Check(TransferDirectory.Search(larger, "company", "self", "").Length == 30, "Initial list silently truncated");
+Check(Find("mull\t10").Single().Id == "alex", "Pasted search did not split whitespace");
+Check(TransferDirectory.Search(directory, "foreign", "self", "dav").Length == 0 &&
+      TransferDirectory.Search(directory, "company", "other", "dav").Length == 0, "Foreign transfer directory");
+var selected = Find("dav")[0];
+string? Target(string text, TeamMember? choice = null) => TransferDirectory.Resolve(text, choice, directory, "company", "self");
+Check(Target("dav") is null && Target("David 105") is null && Target("105", selected) == "105", "Transfer target guessed");
+Check(Target("+43 720 123-456") == "+43720123456" && Target("103") == "103", "Manual transfer number lost");
+Check(Target("1050", selected) is null && Target("101", directory.Members[0]) is null &&
+    Target("1 01") is null, "Mismatched or own transfer target");
+directory.Members[1].Number = "105";
+Check(!Find("").Any(member => member.Number == "105") && Target("105") is null && Target("105", selected) is null,
+    "Ambiguous extension offered or accepted");
+directory.Members[1].Number = null;
+Check(TransferDirectory.Resolve("105", null, directory, "foreign", "self") is null &&
+      TransferDirectory.Resolve("1 05", selected, directory, "company", "self") == "105",
+    "Manual transfer ignored the directory scope or rejected an equivalent format");
+directory.Members[2] = new() { Id = "new", Name = "Changed", Number = "105" };
+Check(Target("105", selected) is null, "Reassigned transfer extension accepted");
+directory.Members[2] = selected;
+PhonePresenceDisplay Line() => TransferDirectory.Status(selected, state, "company", "self");
+state.TryApply(Snapshot());
+Check(Line().Text == "Telefoniert" && Line().Detail == "", "Transfer status wrong or revealed peer");
+Check(TransferDirectory.StatusLookup(state, "company", "self")(selected) == Line() &&
+      TransferDirectory.StatusLookup(state, "company", "other")(selected) == PhonePresenceDisplay.Unknown,
+      "Team list status or privacy invalid");
+var idle = Snapshot(); idle.Members[1] = new() { UserId = "alex", State = "idle" };
+state.TryApply(idle);
+Check(Line().Text == "Frei" && TransferDirectory.Status(selected, state, "foreign", "self") == PhonePresenceDisplay.Unknown,
+    "Transfer status scope or idle indication");
+selected.Availability = new() { State = "do_not_disturb" };
+Check(Line().Text == "Nicht stören", "DND marked free");
+time.Advance(16);
+Check(Line() == PhonePresenceDisplay.Unknown && TransferDirectory.StatusLookup(state, "company", "self")(selected) == Line(),
+    "Expired transfer status retained");
+Console.WriteLine("PASS: transfer search, explicit selection, extension updates, live status and privacy.");
 
 var handler = new Handler(); using var client = new AccountClient(handler);
 await client.PasswordAsync("synthetic@example.invalid", "test", default);

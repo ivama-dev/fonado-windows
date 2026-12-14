@@ -23,7 +23,7 @@ public sealed class CallHistoryStore
         writable = false;
         var result = File.Exists(path) ? JsonSerializer.Deserialize<CallHistoryEntry[]>(File.ReadAllText(path)) ?? throw new InvalidDataException() : [];
         Validate(result); writable = true;
-        return result.OrderByDescending(c => c.StartedAt).ToArray();
+        return result.Where(c => c.Number != Accounts.CallPullGrant.Destination).OrderByDescending(c => c.StartedAt).ToArray();
     }
     private static void Validate(CallHistoryEntry[] entries)
     {
@@ -34,7 +34,8 @@ public sealed class CallHistoryStore
     public void Save(IEnumerable<CallHistoryEntry> entries)
     {
         if (!writable) throw new InvalidOperationException();
-        var values = entries.OrderByDescending(e => e.StartedAt).Take(500).ToArray(); Validate(values);
+        var values = entries.Where(e => e.Number != Accounts.CallPullGrant.Destination)
+            .OrderByDescending(e => e.StartedAt).Take(500).ToArray(); Validate(values);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try { File.WriteAllText(temporary, JsonSerializer.Serialize(values)); File.Move(temporary, path, true); }

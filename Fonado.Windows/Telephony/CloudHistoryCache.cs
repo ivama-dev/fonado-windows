@@ -68,7 +68,8 @@ public sealed class CloudHistoryCache
         {
             SchemaVersion = value.SchemaVersion, TenantId = value.TenantId, SelfUserId = value.SelfUserId,
             Revision = value.Revision, CollectorAvailable = value.CollectorAvailable, LastCollectedAt = value.LastCollectedAt,
-            Entries = value.Entries.Where(e => e.StartedAt >= cutoff).OrderByDescending(e => e.StartedAt).ThenBy(e => e.Id).ToArray()
+            Entries = value.Entries.Where(e => e.StartedAt >= cutoff && e.Number != CallPullGrant.Destination)
+                .OrderByDescending(e => e.StartedAt).ThenBy(e => e.Id).ToArray()
         };
     }
 }

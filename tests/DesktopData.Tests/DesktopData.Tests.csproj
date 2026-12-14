@@ -3,6 +3,12 @@
  <ItemGroup><Compile Include="../../Fonado.Windows/Accounts/*.cs" Link="Accounts/%(Filename)%(Extension)"/><Compile Include="../../Fonado.Windows/Telephony/DialNumber.cs" Link="DialNumber.cs"/><Compile Include="../../Fonado.Windows/Telephony/CallHistoryStore.cs" Link="CallHistoryStore.cs"/><Compile Include="../../Fonado.Windows/Telephony/ContactDirectory.cs" Link="ContactDirectory.cs"/></ItemGroup>
  <ItemGroup><Compile Include="../../Fonado.Windows/Telephony/SipSnapshot.cs" Link="SipSnapshot.cs"/><Compile Include="../../Fonado.Windows/Desktop/DesktopSettingsStore.cs" Link="DesktopSettingsStore.cs"/><Compile Include="../../Fonado.Windows/Desktop/TrayPresentation.cs" Link="TrayPresentation.cs"/><Compile Include="../../Fonado.Windows/Desktop/StatusBadgePixels.cs" Link="StatusBadgePixels.cs"/></ItemGroup>
  <ItemGroup><Compile Include="../../Fonado.Windows/Desktop/QuickAccessState.cs" Link="QuickAccessState.cs"/></ItemGroup>
+ <ItemGroup>
+  <Compile Include="../../Fonado.Windows/Desktop/QuickDialDirectory.cs" Link="QuickDialDirectory.cs"/>
+  <Compile Include="../../Fonado.Windows/Desktop/QuickDialSearch.cs" Link="QuickDialSearch.cs"/>
+  <Compile Include="../../Fonado.Windows/Telephony/TeamPresence.cs" Link="TeamPresence.cs"/>
+  <Compile Include="../../Fonado.Windows/Telephony/FavoritesStore.cs" Link="FavoritesStore.cs"/>
+ </ItemGroup>
  <ItemGroup><Compile Include="../../Fonado.Windows/Desktop/TrayClickFilter.cs" Link="TrayClickFilter.cs"/></ItemGroup>
   <ItemGroup><Compile Include="../../Fonado.Windows/Compatibility/*.cs" Link="Compatibility/%(Filename)%(Extension)" /></ItemGroup>
   <ItemGroup><Compile Include="../ApiRequestAssertions.cs" Link="ApiRequestAssertions.cs" /></ItemGroup>

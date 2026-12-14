@@ -1,36 +1,27 @@
 # Windows Linphone binding probe
 
-This standalone diagnostic checks the official C# wrapper and production SipEngine on .NET 10/x64. It is not referenced by the application solution. Default and `--audio` modes create no account/call or microphone capture. `--calls` uses isolated loopback SIP and synthetic file audio, with no production account or physical audio device.
+The diagnostic links the production SipEngine sources against the same Fonado x64 build of Linphone SDK 5.5.39 as the Windows app. It has a separate data directory under its build output, opens no user account and needs no backend. All test calls use ephemeral UDP ports on IPv4 loopback. Only tests with synthetic file audio accept a call.
 
 ## Reproduce
 
-Download and extract the official [LinphoneSDK.Windows 5.5.24 package](https://gitlab.linphone.org/api/v4/projects/411/packages/nuget/download/LinphoneSDK.Windows/5.5.24/linphonesdk.windows.5.5.24.nupkg) outside this repository. Package SHA-256 observed on 2026-09-29: `E3A8AF43C82AF5BE5A75DBD47D6F82C8C64C54E862A8F0677B3896F746BDADF0`.
-
-Run from the Windows directory, replacing the SDK directory:
+Follow [SDK-SOURCES.md](../../SDK-SOURCES.md) to populate the pinned SDK cache. From the repository root in PowerShell 7, run these checks with the .NET SDK selected by global.json.
 
 ```powershell
-dotnet run --project diagnostics/LinphoneProbe/LinphoneProbe.csproj --property:LinphoneSdkRoot="C:\path\to\extracted-sdk"
+./Restore-NativeSdk.ps1 -VerifyOnly
+dotnet run --project diagnostics/LinphoneProbe
+dotnet run --project diagnostics/LinphoneProbe --no-build -- --audio
+dotnet run --project diagnostics/LinphoneProbe --no-build -- --calls
+dotnet run --project diagnostics/LinphoneProbe --no-build -- --pull
 ```
 
-The SDK binaries and resources are intentionally not committed. The diagnostic copies native x64 DLLs, WASAPI and WebRTC audio plugins and runtime resources. OpenH264 is omitted because video is outside scope and that plugin requires an additional DLL. The vendor's default targets copy considerably more content, including debug symbols; production packaging needs a separate dependency audit.
+The native version API may report the upstream CMake fallback 5.5.0. Use the verified SDK manifest to identify the build. The probe copies the wrapper, DLLs, WASAPI and WebRTC plugins, BELR grammars, certificates and sounds from the local cache.
 
-## Observed result, 2026-09-29
+## Coverage
 
-All three create/start/iterate/stop cycles completed on one dedicated thread. Each reported SDK 5.5.24, six audio devices, three recording-capable and three playback-capable devices. No missing-plugin or grammar errors remained. Warnings about disabled databases and fallback ringtone remain in this diagnostic configuration.
+- The default mode creates, starts, iterates and stops three cores without registration or listening SIP transports.
+- `--audio` runs three engine lifecycles, checks audio device enumeration, refresh, parameter routing, invalid-device rejection and shutdown. It starts no microphone or speaker test.
+- `--calls` uses three local engines with generated audio. It checks negotiated SRTP, incoming calls, answer, mute, DTMF, hold and resume, consultation and return, attended and blind transfer, rejected transfer recovery, DND and call history. Optional `--trace` prints state transitions for the transfer checks.
+- `--pull` uses a local SIP peer that inspects packets in memory. The first call uses the full production device preflight and pull path. It needs one available recording device and one playback device. The peer returns SIP 486 immediately, before media starts. Checks cover the destination, a single synthetic grant header, SRTP offer, anonymous display, rejection feedback, address cleanup and no extra history.
+- The second `--pull` call uses the production header helper and synthetic file audio. Linphone disables default input and output routes in file mode, so this leg tests signaling separately from hardware preflight. It negotiates SRTP and verifies that the grant appears only on the initial INVITE. The native call addresses, ACK, hold and resume re-INVITEs and BYE must all be free of the grant.
 
-Setting `Factory.TopResourcesDir` before core creation is required: omitting the supplied BELR grammars caused a native fatal error in the first experiment. This must become a checked packaging prerequisite in the app.
-
-Not established by this test: audio capture/playback quality, TLS/SRTP interoperability, hotplug, suspend/resume, CPU/memory budgets or lifetime safety under sustained use. The wrapper exposes native lifetime through finalization rather than public IDisposable; production shutdown/callback ownership needs review. This package contains x64 binaries; do not infer ARM64 support from the app's target list.
-
-The package metadata declares `GPL-3.0-or-later`, while the exact SDK tag's license is AGPLv3. This Windows project uses `AGPL-3.0-or-later`; see [SDK-SOURCES.md](../../SDK-SOURCES.md). The diagnostic is not a Store release approval.
-
-## Desktop call checks, 2026-10-05
-
-```powershell
-dotnet run --project diagnostics/LinphoneProbe --no-restore -p:LinphoneSdkRoot="C:\path\to\extracted-sdk" -- --audio
-dotnet run --project diagnostics/LinphoneProbe --no-restore -p:LinphoneSdkRoot="C:\path\to\extracted-sdk" -- --calls
-```
-
-`--audio` runs three production-engine lifecycle cycles and checks actual route enumeration/refresh, invalid-device rejection and shutdown without starting media capture. `--calls` creates three distinct local identities on ephemeral UDP loopback ports, uses mandatory SRTP with synthetic audio, and checks acceptance, mute, DTMF, hold/resume, consultation/return, attended/direct transfer, rejected transfer recovery, DND and one-time call-history emission. The SDK requires serialized global initialization before those independent workers start. Its native REFER and Replaces callbacks are covered by the transfer checks; the remaining remote parties must stay active after Fonado leaves.
-
-Loopback setup and optional `--trace` output are compiled only into this diagnostic. They do not change the production requirement for authenticated TLS registration or enable production SIP logging. These tests passed locally; they do not establish interoperability with the live PBX or audible hardware quality.
+The probe cannot establish live PBX or TLS interoperability, release of a mobile call, headset sound quality or hotplug behavior. Verify those separately on test devices.

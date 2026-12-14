@@ -38,7 +38,8 @@ public sealed class CloudHistorySnapshot
         if (SchemaVersion != 1 || TenantId != tenant || SelfUserId != user || Revision < 0 || Entries is null ||
             Entries.Length > 500 || (NotModified && Entries.Length != 0) || Entries.Select(e => e?.Id).Distinct().Count() != Entries.Length)
             throw new AccountException("Die gemeinsame Anrufliste konnte nicht sicher übernommen werden.");
-        return Entries.Select(e => e?.ToLocal() ?? throw new AccountException("Ungültige Anrufliste.")).OrderByDescending(e => e.StartedAt).ThenBy(e => e.Id).ToArray();
+        return Entries.Select(e => e?.ToLocal() ?? throw new AccountException("Ungültige Anrufliste."))
+            .Where(e => e.Number != CallPullGrant.Destination).OrderByDescending(e => e.StartedAt).ThenBy(e => e.Id).ToArray();
     }
 }
 

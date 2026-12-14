@@ -89,6 +89,7 @@ public sealed partial class MainWindow
         if (closed || addressBookDirectory is not { } directory || AddressBookTab is null) return;
         var previousEpoch = addressBookEpoch; var couldResolve = addressBookStatus?.CanResolve == true;
         addressBookEpoch = directory.Epoch; addressBookOwner = directory.Owner; addressBookTenant = directory.Tenant; addressBookStatus = directory.Status;
+        quickAccess?.RefreshSearch();
         if (previousEpoch != addressBookEpoch || couldResolve && !directory.CanResolveIncoming) ResetAddressBookLookup();
         var wasSelected = ReferenceEquals(DesktopNavigation.SelectedItem, AddressBookTab);
         AddressBookTab.Visibility = directory.NavigationEnabled ? Visibility.Visible : Visibility.Collapsed;
@@ -176,7 +177,8 @@ public sealed partial class MainWindow
     private void AddressBookCardsSizeChanged(object sender, SizeChangedEventArgs e) => LayoutAddressBookCards();
     private void LayoutAddressBookCards()
     {
-        var columns = Math.Clamp((int)((AddressBookCards.ActualWidth + 16) / 316), 1, 3);
+        var gap = AddressBookCards.ColumnSpacing;
+        var columns = Math.Max(1, (int)((AddressBookCards.ActualWidth + gap) / (300 + gap)));
         if (AddressBookCards.ColumnDefinitions.Count != columns)
         {
             AddressBookCards.ColumnDefinitions.Clear();

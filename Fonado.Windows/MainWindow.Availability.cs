@@ -66,7 +66,7 @@ public sealed partial class MainWindow
                 form.Children.Add(group);
             }
             form.Children.Add(new HyperlinkButton { Content = "Zeitpläne, Rufteams und Geräte verwalten", NavigateUri = new Uri("https://app.fonado.ai/kunden/?tenant_id=" + Uri.EscapeDataString(activeTenant) + "&section=availability") });
-            var dialog = NewDialog("Status, Arbeitszeiten & Rufteams", new ScrollViewer { Content = form, MaxHeight = 480, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
+            var dialog = NewListDialog("Status, Arbeitszeiten & Rufteams", form);
             dialog.PrimaryButtonClick += async (_, args) =>
             {
                 if (busy) { args.Cancel = true; return; }
@@ -104,7 +104,16 @@ public sealed partial class MainWindow
             { if (password.Password.Length < 20 || System.Text.Encoding.UTF8.GetByteCount(password.Password) > 256 || password.Password != confirmation.Password) { args.Cancel = true; error.Text = "Bitte ein langes Passwort mit mindestens 20 Zeichen eingeben und identisch wiederholen (maximal 256 UTF-8-Bytes)."; } };
             if (await dialog.ShowAsync() == ContentDialogResult.Primary)
             {
-                await RunAsync(async ct => { try { await account.SetPasswordAsync(password.Password, ct); ShowNotice("Dein Passwort wurde aktualisiert.", InfoBarSeverity.Success); } finally { password.Password = confirmation.Password = ""; } });
+                await RunAsync(async ct =>
+                {
+                    try
+                    {
+                        await account.SetPasswordAsync(password.Password, ct);
+                        PasswordActionLabel.Text = "Passwort ändern";
+                        ShowNotice("Dein Passwort wurde aktualisiert.", InfoBarSeverity.Success);
+                    }
+                    finally { password.Password = confirmation.Password = ""; }
+                });
             }
             password.Password = confirmation.Password = "";
         }

@@ -11,7 +11,11 @@ public static class DialNumber
         return IsValid(number) ? number : null;
     }
 
-    public static bool IsValid(string? number) => number is { Length: > 0 and <= 64 } &&
+    public static bool IsValid(string? number) => number != Accounts.CallPullGrant.Destination && HasValidFormat(number);
+
+    // Legacy address books may contain a now-reserved service code. It must
+    // never be dialed, but one such entry should not invalidate the entire file.
+    internal static bool HasValidFormat(string? number) => number is { Length: > 0 and <= 64 } &&
         number.All(c => "0123456789+*#".Contains(c)) && number.Count(c => c == '+') <= 1 &&
         (!number.Contains('+') || number[0] == '+') && number.Any(char.IsAsciiDigit);
 }

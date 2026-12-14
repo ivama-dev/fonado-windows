@@ -13,7 +13,8 @@ public sealed partial class MainWindow
     private DispatcherQueueTimer? presenceExpiryTimer;
     private CancellationTokenSource? presenceLifetime;
     private TeamPresenceState? phonePresence;
-    private bool presencePolling;
+    private CancellationTokenSource? presencePolling;
+    private CancellationTokenSource? directoryPolling;
     private bool presenceForeground;
     private int presenceSession;
 
@@ -22,7 +23,11 @@ public sealed partial class MainWindow
         presenceTimer = DispatcherQueue.CreateTimer(); presenceTimer.Interval = TimeSpan.FromSeconds(3);
         presenceTimer.Tick += async (_, _) => await RefreshPresenceAsync();
         presenceExpiryTimer = DispatcherQueue.CreateTimer(); presenceExpiryTimer.Interval = TimeSpan.FromSeconds(1);
-        presenceExpiryTimer.Tick += (_, _) => { if (phonePresence?.Expire() == true) RenderPresence(); };
+        presenceExpiryTimer.Tick += (_, _) =>
+        {
+            if (phonePresence?.Expire() == true || (displayedPullId is not null && phonePresence?.Current is null))
+                RenderPresence();
+        };
         Activated += (_, args) =>
         {
             presenceForeground = args.WindowActivationState != WindowActivationState.Deactivated;
@@ -39,6 +44,7 @@ public sealed partial class MainWindow
 
     private void StopPresence()
     {
+        pullBlockedUntil.Clear();
         presenceLifetime?.Cancel(); presenceLifetime?.Dispose(); presenceLifetime = null;
         presenceTimer?.Stop(); presenceExpiryTimer?.Stop(); phonePresence = null;
         RenderPresence();
@@ -59,6 +65,8 @@ public sealed partial class MainWindow
         }
         if (phonePresence is null || presenceSession != account.SessionGeneration)
         {
+            presenceLifetime?.Cancel(); presenceLifetime?.Dispose(); presenceLifetime = null;
+            pullBlockedUntil.Clear();
             phonePresence = new(activeTenant, accountId); presenceSession = account.SessionGeneration;
             RenderPresence();
         }
@@ -69,29 +77,28 @@ public sealed partial class MainWindow
 
     private async Task RefreshPresenceAsync()
     {
-        if (previewMode || presencePolling || presenceLifetime is null || phonePresence is null || !account.SignedIn) return;
+        if (previewMode || presenceLifetime is null || ReferenceEquals(presencePolling, presenceLifetime) ||
+            phonePresence is null || !account.SignedIn) return;
         var lifetime = presenceLifetime; var state = phonePresence; var ct = lifetime.Token;
         var tenant = activeTenant; var user = accountId; var session = account.SessionGeneration;
         bool Current() => !closed && !closingWithEngine && !ct.IsCancellationRequested &&
             ReferenceEquals(lifetime, presenceLifetime) && ReferenceEquals(state, phonePresence) &&
             tenant == activeTenant && user == accountId && session == account.SessionGeneration;
-        presencePolling = true;
+        presencePolling = lifetime;
         try
         {
-            // Favorites also need the directory to resolve an exact internal identity.
-            // This initial read uses the same authenticated client, without touching SIP.
-            if (teamSnapshot is null && operation is null)
-            {
-                try
-                {
-                    var directory = await account.GetTeamAsync(tenant, user, ct);
-                    if (!Current()) return;
-                    teamSnapshot = directory; TeamCompany.Text = directory.TenantName; RenderTeam();
-                }
-                catch (AccountException ex) when (!ex.SessionExpired) { /* Presence may be available before the directory. */ }
-            }
             var next = await account.GetPresenceAsync(tenant, user, ct);
-            if (Current() && state.TryApply(next)) RenderPresence();
+            if (!Current()) return;
+            var applied = state.TryApply(next);
+            if (teamSnapshot is { } known && known.Revision < state.MinimumTeamRevision)
+            {
+                // Invalidate immediately, even when a previous directory read
+                // is pending or another action delays the next request.
+                teamSnapshot = null;
+                RenderTeam();
+                TeamMessage.Text = "Team wird aktualisiert …";
+            }
+            else if (applied) RenderPresence();
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         catch (AccountException ex) when (ex.SessionExpired)
@@ -101,7 +108,25 @@ public sealed partial class MainWindow
             else if (Current()) { state.Clear(); RenderPresence(); }
         }
         catch { if (Current()) { state.Clear(); RenderPresence(); } }
-        finally { presencePolling = false; }
+        finally { if (ReferenceEquals(presencePolling, lifetime)) presencePolling = null; }
+
+        // Favorites need the directory. A slow initial read cannot delay the
+        // first mobile offer or prevent the next three-second presence poll.
+        if (!Current() || teamSnapshot is not null || operation is not null || ReferenceEquals(directoryPolling, lifetime)) return;
+        directoryPolling = lifetime;
+        try
+        {
+            var directory = await account.GetTeamAsync(tenant, user, ct);
+            if (!Current() || teamSnapshot is not null || operation is not null) return;
+            TryApplyDirectory(state, directory);
+        }
+        catch (AccountException ex) when (ex.SessionExpired)
+        {
+            if (!closed && ReferenceEquals(lifetime, presenceLifetime) && tenant == activeTenant && user == accountId && !account.SignedIn)
+                ResetSession();
+        }
+        catch { /* Keep current phone status when the optional directory is unavailable. */ }
+        finally { if (ReferenceEquals(directoryPolling, lifetime)) directoryPolling = null; }
     }
 
     private void RenderFavoriteRows()
@@ -122,6 +147,8 @@ public sealed partial class MainWindow
     private void RenderPresence()
     {
         if (TeamList is null || FavoriteSections is null) return;
+        RenderCallPull();
+        refreshTransferDialog?.Invoke();
         var current = phonePresence?.Current;
         var allowedOutlook = previewMode || (microsoftOwner == accountId && microsoftCompany == activeTenant && microsoftPolicy is not null);
         var directory = contacts.Concat(allowedOutlook ? outlookContacts : []).ToArray();
@@ -145,7 +172,7 @@ public sealed partial class MainWindow
     private void PreviewPresenceClicked(object sender, RoutedEventArgs e)
     {
 #if FONADO_DESIGN_PREVIEW
-        if (previewMode) SetPresencePreview();
+        if (previewMode) SetPresencePreview(withPull: true);
 #endif
     }
 }

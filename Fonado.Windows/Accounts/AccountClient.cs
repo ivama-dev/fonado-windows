@@ -115,7 +115,14 @@ public sealed partial class AccountClient : IDisposable
 
     public AccountClient() : this(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }) { }
     public AccountClient(HttpMessageHandler handler) => http = new(handler) { Timeout = TimeSpan.FromSeconds(20) };
-    public void SignOut() { loginGeneration++; token = ""; remembered = null; sessionStore?.Clear(); }
+    public void SignOut()
+    {
+        loginGeneration++;
+        token = "";
+        remembered = null;
+        RememberFailed = false;
+        ClearSavedLogin();
+    }
     private sealed class TokenResponse { public string Token { get; set; } = ""; }
     private sealed class ChallengeResponse { public string Challenge { get; set; } = ""; }
     private sealed class CloudSummary { public Membership[] Tenants { get; set; } = []; }
@@ -126,14 +133,19 @@ public sealed partial class AccountClient : IDisposable
         if (string.IsNullOrWhiteSpace(result.Challenge)) throw new AccountException("Der Kontodienst hat keinen Bestätigungsvorgang zurückgegeben.");
         return result.Challenge;
     }
-    public async Task VerifyAsync(string challenge, string code, CancellationToken ct)
-        => SetTemporaryToken((await RequestAsync<TokenResponse>("account/verify", new { challenge, code }, ct, false)).Token);
-    public async Task PasswordAsync(string email, string password, CancellationToken ct)
-        => SetTemporaryToken((await RequestAsync<TokenResponse>("account/password", new { email, password }, ct, false)).Token);
-    private void SetTemporaryToken(string value)
+    public async Task VerifyAsync(string challenge, string code, CancellationToken ct, bool remember = false)
+        => SetTemporaryToken((await RequestAsync<TokenResponse>("account/verify", new { challenge, code }, ct, false)).Token, remember);
+    public async Task PasswordAsync(string email, string password, CancellationToken ct, bool remember = false)
+        => SetTemporaryToken((await RequestAsync<TokenResponse>("account/password", new { email, password }, ct, false)).Token, remember);
+    private void SetTemporaryToken(string value, bool remember)
     {
         if (string.IsNullOrWhiteSpace(value)) throw new AccountException("Der Kontodienst hat keine gültige Sitzung zurückgegeben.");
-        sessionStore?.Clear(); remembered = null; SetToken(value);
+        // A remembered login replaces the prior file only after account/me confirms
+        // the identity. Opting out must immediately discard any persistent grant.
+        if (!remember) ClearSavedLogin();
+        RememberFailed = false;
+        remembered = null;
+        SetToken(value);
     }
     private void SetToken(string value)
     {
@@ -219,6 +231,7 @@ public sealed partial class AccountClient : IDisposable
             {
                 HttpStatusCode.Unauthorized => "E-Mail, Passwort oder Bestätigungscode stimmen nicht. Bitte prüfe deine Eingabe.",
                 HttpStatusCode.Forbidden when path == "account/code" => "Dieses Konto benötigt ein Passwort. Bitte verwende „Mit Passwort anmelden“. Dein Administrator hilft dir bei fehlenden Zugangsdaten.",
+                HttpStatusCode.Forbidden when path == "account/password" => "Bitte bestätige diesen PC zuerst mit einem E-Mail-Code. Lass „Auf diesem PC angemeldet bleiben“ aktiviert, wenn du die Anmeldung speichern möchtest.",
                 HttpStatusCode.Forbidden => "Für diesen Zugang fehlt die Berechtigung. Bitte kontaktiere deinen Administrator.",
                 HttpStatusCode.TooManyRequests => "Zu viele Versuche. Bitte warte einige Minuten.",
                 HttpStatusCode.Conflict when path.StartsWith("cloud/availability/") || path == "cloud/team/name" => "Die Angaben wurden inzwischen geändert. Bitte aktualisieren und erneut speichern.",

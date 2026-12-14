@@ -26,7 +26,7 @@ public static class FavoriteGroups
             groups.Select(g => g.Id).Distinct(StringComparer.Ordinal).Count() != groups.Length ||
             groups.Select(g => g.Name.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() != groups.Length ||
             values.Any(f => f is null || string.IsNullOrWhiteSpace(f.Id) || f.Id.Length > 600 || string.IsNullOrWhiteSpace(f.Name) ||
-                f.Name.Length > 160 || !DialNumber.IsValid(f.Number) ||
+                f.Name.Length > 160 || !DialNumber.HasValidFormat(f.Number) ||
                 (f.GroupId is not null && !groups.Any(g => g.Id == f.GroupId))) ||
             values.Select(f => f.Id).Distinct(StringComparer.Ordinal).Count() != values.Length)
             throw new InvalidDataException("Invalid favorites file");

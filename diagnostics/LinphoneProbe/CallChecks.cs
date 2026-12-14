@@ -4,17 +4,40 @@ using System.Collections.Concurrent;
 
 namespace Fonado.Windows.Telephony
 {
+    // Shadow the parent namespace only in the probe, keeping user audio settings untouched.
+    internal static class ExistingInstallation
+    {
+        public static string DataDirectory { get; } = Path.Combine(AppContext.BaseDirectory, "probe-data");
+    }
+
     // Compiled ONLY into this diagnostic executable, never the Windows application.
     public sealed partial class SipEngine
     {
+        internal Task CheckAudioParamsAsync() => Enqueue(() =>
+        {
+            var input = core!.DefaultInputAudioDevice;
+            var output = core.DefaultOutputAudioDevice;
+            var parameters = core.CreateCallParams(null);
+            if (input is not null) parameters.InputAudioDevice = input;
+            if (output is not null) parameters.OutputAudioDevice = output;
+            if (input?.Id != parameters.InputAudioDevice?.Id || output?.Id != parameters.OutputAudioDevice?.Id)
+                throw new InvalidOperationException("Native call parameters lost a selected audio device.");
+        });
+        internal Task CheckFileMediaAsync() => Enqueue(() =>
+        {
+            if (!core!.UseFiles || call?.CurrentParams?.MediaEncryption != MediaEncryption.SRTP)
+                throw new InvalidOperationException();
+        });
+
         public bool TraceEnabled;
         public string TraceLabel = "";
-        public async Task<int> ConfigureLoopbackAsync(string wav)
+        public async Task<int> ConfigureLoopbackAsync(string? wav)
         {
             var port = 0;
             await Enqueue(() =>
             {
-                core!.UseFiles = true; core.PlayFile = wav; core.Ring = null!; core.Ringback = null!;
+                if (wav is not null) { core!.UseFiles = true; core.PlayFile = wav; }
+                core!.Ring = null!; core.Ringback = null!;
                 core.Config.SetString("sip", "bind_address", "127.0.0.1");
                 core.PrimaryContact = "sip:fonado-check@127.0.0.1";
                 var transports = Factory.Instance.CreateTransports(); transports.UdpPort = -1; transports.TcpPort = transports.TlsPort = 0;
@@ -30,12 +53,18 @@ namespace Fonado.Windows.Telephony
 }
 namespace Fonado.Windows.Diagnostics
 {
-    public static class CallChecks
+    public static partial class CallChecks
     {
-        public static async Task RunAsync()
+        private static string SyntheticAudio()
         {
             var folder = Path.Combine(AppContext.BaseDirectory, "call-checks"); Directory.CreateDirectory(folder);
             var wav = Path.Combine(folder, "synthetic.wav"); WriteWave(wav);
+            return wav;
+        }
+
+        public static async Task RunAsync()
+        {
+            var wav = SyntheticAudio();
             var a = new SipEngine(null); var b = new SipEngine(null); var c = new SipEngine(null);
             SipSnapshot sa = new(false, false, false, false, "", ""), sb = sa, sc = sa;
             var archived = new ConcurrentQueue<CallHistoryEntry>();
@@ -49,6 +78,7 @@ namespace Fonado.Windows.Diagnostics
                 await a.PointAtLoopbackAsync(pb); await b.PointAtLoopbackAsync(pa); await c.PointAtLoopbackAsync(pa);
                 await a.DialAsync("101"); await Wait(() => Volatile.Read(ref sb).Incoming, "incoming"); await b.AnswerAsync();
                 await Wait(() => Volatile.Read(ref sa).Active && Volatile.Read(ref sb).Active, "SRTP connected");
+                await a.CheckFileMediaAsync(); await b.CheckFileMediaAsync();
                 await a.MuteAsync(true); Check(sa.Muted, "Mute state"); await a.MuteAsync(false); await a.DtmfAsync('5');
                 await a.HoldAsync(true); await Wait(() => Volatile.Read(ref sa).Held, "held");
                 await a.HoldAsync(false); await Wait(() => Volatile.Read(ref sa).Active && !Volatile.Read(ref sa).HoldPending, "resumed");

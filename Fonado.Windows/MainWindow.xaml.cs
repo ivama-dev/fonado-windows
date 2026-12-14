@@ -9,7 +9,7 @@ namespace Fonado.Windows;
 
 public sealed partial class MainWindow : Window
 {
-    private readonly AccountClient account = new(new ProtectedSessionStore(UserDataDirectory), DeviceId());
+    private readonly AccountClient account = new(new ProtectedSessionStore(UserDataDirectory, new WindowsSessionVault()), DeviceId());
     private bool choosingCompany;
     private bool refreshAccountAfterCall;
     private CancellationTokenSource? operation;
@@ -20,12 +20,13 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        InitializeAppInfo();
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "Fonado.ico"));
         InitializeTelephony();
         InitializeDirectory();
         InitializeNavigation();
         InitializeAddressBook();
-        DesktopNavigation.SelectedItem = DialpadTab;
+        DesktopNavigation.SelectedItem = AccountTab;
         Closed += (_, _) => { StopPresence(); StopHistorySync(); StopMicrophoneMeter(); StopSpeakerTest(); closed = true; operation?.Cancel(); _ = StopSipAsync(); configuration?.ClearSecrets(); account.Dispose(); };
 #if FONADO_DESIGN_PREVIEW
         Title = "Fonado · Designvorschau";
@@ -37,6 +38,7 @@ public sealed partial class MainWindow : Window
         AddFavoriteButton.IsEnabled = false;
         Status.Text = "Designvorschau · nicht verbunden";
         previewMode = true;
+        DesktopNavigation.SelectedItem = DialpadTab;
         InitializeDesignFixtures();
         RenderDestination();
 #endif
@@ -44,6 +46,20 @@ public sealed partial class MainWindow : Window
         InitializeWindowGeometry();
         InitializeMicrosoftContacts();
         ((FrameworkElement)Content).Loaded += RestoreSessionOnLoaded;
+    }
+
+    private void InitializeAppInfo()
+    {
+        // The assembly version is available in both MSIX and unpackaged builds.
+        // GitHub tags follow the three-part release version, without build metadata.
+        const string releases = "https://github.com/ivama-dev/fonado-windows/releases";
+        if (typeof(MainWindow).Assembly.GetName().Version is { Build: >= 0 } version)
+        {
+            var release = version.ToString(3);
+            AppVersionLabel.Text = $"Fonado für Windows · Version {(version.Revision > 0 ? version.ToString() : release)}";
+            ReleaseNotesLink.NavigateUri = new Uri($"{releases}/tag/v{release}");
+        }
+        else ReleaseNotesLink.NavigateUri = new Uri(releases);
     }
 
     private bool startupHandled;
@@ -56,7 +72,11 @@ public sealed partial class MainWindow : Window
     private async Task RestoreStartupSessionCoreAsync()
     {
         if (startupHandled || previewMode) return; startupHandled = true;
-        await RunAsync(async ct => { if (account.Restore()) await LoadAccountAsync(ct); });
+        await RunAsync(async ct =>
+        {
+            if (await account.RestoreAtStartupAsync(ct)) await LoadAccountAsync(ct);
+            else if (account.SessionClearFailed) ShowNotice(SessionClearWarning, InfoBarSeverity.Warning);
+        });
     }
     private Membership? ReadSelectedCompany(Membership[] memberships)
     {
@@ -76,7 +96,17 @@ public sealed partial class MainWindow : Window
     private void ChangeCompanyClicked(object sender, RoutedEventArgs e)
     {
         if (snapshot.InCall) { ShowNotice("Bitte beende zuerst dein laufendes Gespräch.", InfoBarSeverity.Informational); return; }
-        choosingCompany = true; DesktopNavigation.SelectedItem = AccountTab; RenderDestination();
+        choosingCompany = true;
+        Companies.SelectedItem = (Companies.ItemsSource as Membership[])?.FirstOrDefault(m => m.Id == activeTenant);
+        DesktopNavigation.SelectedItem = AccountTab;
+        RenderDestination();
+    }
+
+    private void CancelCompanyClicked(object sender, RoutedEventArgs e)
+    {
+        choosingCompany = false;
+        RenderDestination();
+        ChangeCompanyButton.Focus(FocusState.Programmatic);
     }
 
     private string ValidEmail()
@@ -94,6 +124,7 @@ public sealed partial class MainWindow : Window
         if (operation is not null) return;
         using var current = new CancellationTokenSource();
         operation = current;
+        RenderCallPull();
         Actions.IsEnabled = false;
         Progress.Visibility = Visibility.Visible;
         Progress.IsActive = true;
@@ -105,14 +136,23 @@ public sealed partial class MainWindow : Window
         {
             if (closed || current.IsCancellationRequested) return;
             startupTransientFailure = ex is HttpRequestException or OperationCanceledException;
-            if (ex is AccountException { SessionExpired: true }) ResetSession();
+            if (ex is AccountException { SessionExpired: true })
+            {
+                ResetSession();
+                if (account.SessionClearFailed) return;
+            }
             if (configuration is null) Status.Text = account.SignedIn ? "Angemeldet · Einrichtung nicht abgeschlossen" : "Nicht angemeldet";
             ShowNotice(ex switch
             {
                 AccountException => ex.Message,
                 OperationCanceledException => "Die Anfrage dauert zu lange. Bitte versuche es erneut.",
                 HttpRequestException => "Keine sichere Verbindung zum Kontodienst. Bitte prüfe deine Internetverbindung und versuche es erneut.",
+#if DEBUG
+                // Never include exception messages, request bodies or local file paths.
+                _ => $"Die Einrichtung konnte nicht abgeschlossen werden ({ex.GetType().Name}). Bitte versuche es erneut."
+#else
                 _ => "Die Einrichtung konnte nicht abgeschlossen werden. Bitte versuche es erneut."
+#endif
             });
         }
         finally
@@ -121,6 +161,7 @@ public sealed partial class MainWindow : Window
             {
                 RenderDestination();
                 operation = null;
+                RenderCallPull();
                 RenderProfileButton();
                 UpdateTeamActions();
                 Actions.IsEnabled = true;
@@ -144,8 +185,9 @@ public sealed partial class MainWindow : Window
         challenge = await account.SendCodeAsync(email, ct);
         ct.ThrowIfCancellationRequested();
         Code.Text = "";
+        PasswordExpander.IsExpanded = false;
+        SendCodeButton.Visibility = Visibility.Collapsed;
         CodePanel.Visibility = Visibility.Visible;
-        SendCodeButton.Content = "Neuen Code senden";
         ShowNotice("Wir haben dir einen Code geschickt. Er gilt zehn Minuten.", InfoBarSeverity.Informational);
     });
     private async void VerifyClicked(object sender, RoutedEventArgs e) => await RunAsync(async ct =>
@@ -160,7 +202,7 @@ public sealed partial class MainWindow : Window
     {
         var email = ValidEmail();
         if (Password.Password.Length == 0) throw new AccountException("Bitte gib dein Passwort ein.");
-        try { await account.PasswordAsync(email, Password.Password, ct); }
+        try { await account.PasswordAsync(email, Password.Password, ct, remember: RememberDevice.IsChecked == true); }
         finally { Password.Password = ""; }
         await LoadAccountAsync(ct);
     });
@@ -179,12 +221,20 @@ public sealed partial class MainWindow : Window
             PhonePanel.Visibility = Visibility.Collapsed;
             Status.Text = "Angemeldet · Nebenstelle wird geladen …";
         }
-        SignOutButton.Visibility = Visibility.Visible;
+        AccountIdentity.Visibility = Visibility.Visible;
         var summary = await account.GetAccountAsync(ct);
         if (RememberDevice.IsChecked == true && !account.Remembered) account.RememberAccessSession(summary);
         accountId = summary.Id;
         SetAccountPasswordButton.Visibility = summary.PasswordConfigured is not null && summary.PasswordManaged != true ? Visibility.Visible : Visibility.Collapsed;
-        RememberedStatus.Text = account.CanRenew ? "Dieser PC bleibt angemeldet. Beim Abmelden wird die gespeicherte Geräteanmeldung entfernt." : account.Remembered ? "Deine Sitzung ist unter deinem Windows-Benutzer geschützt gespeichert. Wenn der Kontodienst sie beendet, meldest du dich erneut an." : "Sitzung bis zum Beenden der App. Aktiviere bei der nächsten Anmeldung „Auf diesem PC angemeldet bleiben“.";
+        PasswordActionLabel.Text = summary.PasswordConfigured == true ? "Passwort ändern" : "Passwort festlegen";
+        RememberedStatus.Text = account.CanRenew ? "Du bleibst auf diesem PC angemeldet."
+            : account.Remembered ? "Auf diesem PC gespeichert, bis die Sitzung abläuft."
+            : account.RememberFailed ? "Windows konnte die Anmeldung nicht dauerhaft speichern."
+            : "Angemeldet, bis du Fonado beendest.";
+        if (account.SessionClearFailed)
+            ShowNotice(SessionClearWarning, InfoBarSeverity.Warning);
+        else if (account.RememberFailed)
+            ShowNotice("Du bist angemeldet. Windows konnte die Anmeldung für den nächsten Start nicht speichern.", InfoBarSeverity.Warning);
         AccountEmail.Text = summary.Email;
         var memberships = await account.GetMembershipsAsync(ct);
         ct.ThrowIfCancellationRequested();
@@ -230,7 +280,7 @@ public sealed partial class MainWindow : Window
         if (snapshot.InCall) throw new AccountException("Bitte beende zuerst das laufende Gespräch, bevor du die Firma wechselst.");
         ResetAddressBookScope();
         Status.Text = "Deine Nebenstelle wird eingerichtet …";
-        var next = await account.ProvisionAsync(membership, DeviceId(), ct);
+        var next = await account.ProvisionAsync(membership, account.SessionDeviceId, ct);
         if (ct.IsCancellationRequested) { next.ClearSecrets(); ct.ThrowIfCancellationRequested(); }
         try { await StopSipAsync(); ct.ThrowIfCancellationRequested(); }
         catch { next.ClearSecrets(); throw; }
@@ -277,15 +327,24 @@ public sealed partial class MainWindow : Window
     {
         if (ConnectButton is not null) ConnectButton.IsEnabled = Companies.SelectedItem is Membership { CanProvision: true };
     }
+    private const string SessionClearWarning =
+        "Windows konnte die gespeicherte Anmeldung nicht vollständig entfernen. Beim nächsten Start kann die bisherige Sitzung wieder aktiv sein.";
+
     private async void SignOutClicked(object sender, RoutedEventArgs e)
     {
-        if (snapshot.InCall) return;
+        if (previewMode || snapshot.InCall) return;
         operation?.Cancel();
-        Task revoke;
-        try { revoke = account.RevokeDeviceAsync(CancellationToken.None); }
-        catch { revoke = Task.CompletedTask; }
+        var revoke = account.RevokeDeviceAsync(CancellationToken.None);
+        var generation = account.SessionGeneration;
         ResetSession();
-        try { await revoke; } catch { if (!closed) ShowNotice("Du bist auf diesem PC abgemeldet. Die Abmeldung im Kontodienst konnte nicht bestätigt werden.", InfoBarSeverity.Informational); }
+        try { await revoke; }
+        catch
+        {
+            if (closed || generation != account.SessionGeneration) return;
+            const string unconfirmed = "Die Abmeldung im Kontodienst konnte nicht bestätigt werden.";
+            if (account.SessionClearFailed) ShowNotice($"{SessionClearWarning} {unconfirmed}");
+            else ShowNotice($"Du bist auf diesem PC abgemeldet. {unconfirmed}", InfoBarSeverity.Informational);
+        }
     }
     private void ResetSession()
     {
@@ -307,8 +366,8 @@ public sealed partial class MainWindow : Window
         SetTeamRows(null); TeamDetailPanel.Visibility = Visibility.Collapsed;
         accountId = "";
         CallPanel.Visibility = Visibility.Collapsed;
-        SignOutButton.IsEnabled = true;
-        account.SignOut();
+        // RevokeDeviceAsync and expired sessions already invalidated this login.
+        if (account.SignedIn) account.SignOut();
         configuration?.ClearSecrets();
         configuration = null;
         challenge = "";
@@ -318,15 +377,18 @@ public sealed partial class MainWindow : Window
         Number.Text = "";
         Companies.ItemsSource = null;
         CompanyName.Text = ExtensionLabel.Text = "";
-        PhonePanel.Visibility = SetupPanel.Visibility = CodePanel.Visibility = SignOutButton.Visibility = Visibility.Collapsed;
+        PhonePanel.Visibility = SetupPanel.Visibility = CodePanel.Visibility = AccountIdentity.Visibility = Visibility.Collapsed;
+        PasswordExpander.IsExpanded = StartupExpander.IsExpanded = TrayExpander.IsExpanded = false;
+        RememberedStatus.Text = SetupDescription.Text = "";
         LoginPanel.Visibility = Visibility.Visible;
-        SendCodeButton.Content = "Bestätigungscode senden";
+        SendCodeButton.Visibility = Visibility.Visible;
         Status.Text = "Nicht angemeldet";
         Notice.IsOpen = false;
         AccountEmail.Text = "";
         ConversationTab.Visibility = Visibility.Collapsed;
-        DesktopNavigation.SelectedItem = DialpadTab;
+        DesktopNavigation.SelectedItem = AccountTab;
         UpdatePhone(snapshot);
+        if (account.SessionClearFailed) ShowNotice(SessionClearWarning, InfoBarSeverity.Warning);
     }
     private void EmailChanged(object sender, TextChangedEventArgs e)
     {
@@ -334,9 +396,15 @@ public sealed partial class MainWindow : Window
         if (CodePanel is null) return;
         Code.Text = "";
         CodePanel.Visibility = Visibility.Collapsed;
-        SendCodeButton.Content = "Bestätigungscode senden";
+        SendCodeButton.Visibility = Visibility.Visible;
     }
-    private void EmailKeyDown(object sender, KeyRoutedEventArgs e) { if (e.Key == VirtualKey.Enter) { e.Handled = true; SendCodeClicked(sender, e); } }
+    private void EmailKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key != VirtualKey.Enter) return;
+        e.Handled = true;
+        if (CodePanel.Visibility == Visibility.Visible) Code.Focus(FocusState.Keyboard);
+        else SendCodeClicked(sender, e);
+    }
     private void CodeKeyDown(object sender, KeyRoutedEventArgs e) { if (e.Key == VirtualKey.Enter) { e.Handled = true; VerifyClicked(sender, e); } }
     private void PasswordKeyDown(object sender, KeyRoutedEventArgs e) { if (e.Key == VirtualKey.Enter) { e.Handled = true; PasswordClicked(sender, e); } }
 }

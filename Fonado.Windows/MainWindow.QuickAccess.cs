@@ -1,3 +1,4 @@
+using Fonado.Windows.Accounts;
 using Fonado.Windows.Desktop;
 using Fonado.Windows.Telephony;
 using Microsoft.UI.Xaml;
@@ -8,14 +9,71 @@ namespace Fonado.Windows;
 public sealed partial class MainWindow
 {
     private QuickAccessWindow? quickAccess;
+    private CancellationTokenSource? quickDirectoryRequest;
+    private TeamSnapshot? quickTeam;
     private QuickAccessState QuickAccessSnapshot => new(DisplaySnapshot,
         snapshot.Registered ? previewMode ? "Verbunden · Designvorschau" : "Verbunden" : snapshot.InCall ? "Telefonie nicht registriert" : Status.Text,
         CompanyName.Text, ExtensionLabel.Text,
-        ProfileName.Text, accountId + ":" + activeTenant, engine is not null || previewMode,
+        ProfileName.Text, $"{accountId}:{activeTenant}:{account.SessionGeneration}", engine is not null || previewMode,
         callActionPending || operation is not null || closed || closingWithEngine || modalOpen || audioDialogOpen || quitDialogOpen,
         availability is not null && ProfileContextCurrent(CaptureProfileContext()), CanOpenProfiles);
 
-    private void UpdateQuickAccess() => quickAccess?.Update(QuickAccessSnapshot);
+    private bool quickInCall;
+    private void UpdateQuickAccess()
+    {
+        if (quickAccess is null) return;
+        var ended = quickInCall && !snapshot.InCall;
+        quickInCall = snapshot.InCall;
+        quickAccess.Update(QuickAccessSnapshot);
+        if (ended && quickAccess.AppWindow.IsVisible) _ = RefreshQuickTeamAsync();
+    }
+
+    private QuickDialScope QuickScope()
+    {
+        var ready = !closed && !closingWithEngine && (previewMode || account.SignedIn && configuration is not null);
+        return new(ready ? activeTenant : "", ready ? accountId : "", account.SessionGeneration,
+            addressBookEpoch, addressBookDirectory?.PolicyVersion ?? 0,
+            ready && addressBookDirectory?.CanSearch == true &&
+            AddressBookContextIsCurrent(addressBookEpoch, addressBookOwner, addressBookTenant));
+    }
+
+    private QuickDialTarget[] QuickMatches(string text, AddressBookContact[] directory)
+    {
+        var scope = QuickScope();
+        if (scope.Owner.Length == 0 || scope.Tenant.Length == 0) return [];
+        var outlook = previewMode || microsoftOwner == scope.Owner && microsoftCompany == scope.Tenant && microsoftPolicy is not null;
+        var team = previewMode || ReferenceEquals(quickTeam, teamSnapshot) ? teamSnapshot : null;
+        return QuickDialDirectory.Search(text, scope.Tenant, scope.Owner, team, contacts,
+            outlook ? outlookContacts : [], favorites.Select(f => new ContactRow(f.Id, f.Name, f.Number, "Favorit")),
+            scope.CanSearch ? directory : []);
+    }
+
+    // Main-window presence polling is suspended in the tray. Check the directory
+    // on open so an old extension is not suggested after a reassignment.
+    private async Task RefreshQuickTeamAsync()
+    {
+        if (previewMode || snapshot.InCall || phonePresence is not { } state || !CurrentDirectoryScope(state)) return;
+        var tenant = activeTenant; var owner = accountId;
+        using var request = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        quickDirectoryRequest?.Cancel();
+        quickDirectoryRequest = request;
+        try
+        {
+            var fresh = await account.GetTeamAsync(tenant, owner, request.Token);
+            if (request.IsCancellationRequested || quickAccess?.AppWindow.IsVisible != true ||
+                !ReferenceEquals(quickDirectoryRequest, request) || !CurrentDirectoryScope(state)) return;
+            if (teamSnapshot is not null && fresh.Revision == teamSnapshot.Revision && state.TryAcceptDirectory(fresh))
+                quickTeam = teamSnapshot;
+            else if (TryApplyDirectory(state, fresh)) quickTeam = fresh;
+            quickAccess.RefreshSearch();
+        }
+        catch (AccountException ex) when (ex.SessionExpired)
+        {
+            if (!closed && ReferenceEquals(state, phonePresence) && !account.SignedIn) ResetSession();
+        }
+        catch (Exception) { /* Direct dialing and other contact sources stay available. */ }
+        finally { if (ReferenceEquals(quickDirectoryRequest, request)) quickDirectoryRequest = null; }
+    }
 
     private void ToggleQuickAccess()
     {
@@ -30,17 +88,27 @@ public sealed partial class MainWindow
         if (modalOpen || audioDialogOpen || quitDialogOpen) { ShowMain(); return; }
         if (quickAccess is null)
         {
-            quickAccess = new(QuickAccessCommand, QuickDialAsync, anchor => ProfilesClicked(anchor, new RoutedEventArgs()));
+            var search = new QuickDialSearch(QuickScope, QuickMatches,
+                (tenant, query, ct) => addressBookApi.SearchAddressBookAsync(tenant, query, ct),
+                AddressBookSessionExpired);
+            quickAccess = new(QuickAccessCommand, QuickDialAsync, anchor => ProfilesClicked(anchor, new RoutedEventArgs()), search);
             quickAccess.VisibilityUpdated += () =>
             {
                 RefreshActivityCadence();
                 if (quickAccess.AppWindow.IsVisible) miniCall?.AppWindow.Hide();
-                else if (!AppWindow.IsVisible) ShowMiniCall(false);
+                else
+                {
+                    quickDirectoryRequest?.Cancel();
+                    quickTeam = null;
+                    if (!AppWindow.IsVisible) ShowMiniCall(false);
+                }
             };
         }
+        CheckWindowsContactAccess();
         UpdateQuickAccess();
         quickAccess.SetActivity(durationText, activityLevels);
         quickAccess.Show(tray?.GetIconArea(), AppWindow.Id);
+        _ = RefreshQuickTeamAsync();
         _ = RefreshQuickProfilesAsync();
     }
 
@@ -60,7 +128,7 @@ public sealed partial class MainWindow
 #if FONADO_DESIGN_PREVIEW
         if (previewMode)
         {
-            UpdatePhone(snapshot with { InCall = true, Active = true, Peer = "Alex Beispiel", CallId = Guid.NewGuid().ToString(), Status = "Gespräch · Designvorschau" });
+            UpdatePhone(snapshot with { InCall = true, Active = true, Peer = number, CallId = Guid.NewGuid().ToString(), Status = "Gespräch · Designvorschau" });
             return true;
         }
 #endif

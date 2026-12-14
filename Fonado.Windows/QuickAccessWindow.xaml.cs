@@ -17,6 +17,8 @@ public sealed partial class QuickAccessWindow : Window
     private readonly Action<int> command;
     private readonly Func<string, Task<bool>> dial;
     private readonly Action<FrameworkElement> profiles;
+    private readonly QuickDialSearch search;
+    private bool dialing;
     private QuickAccessState? current;
     private PopupBounds anchor, workArea;
     private bool applying, disposing, sizing;
@@ -25,10 +27,12 @@ public sealed partial class QuickAccessWindow : Window
     public event Action? VisibilityUpdated;
     public bool WasJustDismissed => Environment.TickCount64 - dismissedAt < 250;
 
-    public QuickAccessWindow(Action<int> command, Func<string, Task<bool>> dial, Action<FrameworkElement> profiles)
+    public QuickAccessWindow(Action<int> command, Func<string, Task<bool>> dial, Action<FrameworkElement> profiles, QuickDialSearch search)
     {
         this.command = command; this.dial = dial; this.profiles = profiles;
+        this.search = search;
         InitializeComponent();
+        search.Changed += RenderSuggestions;
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "Fonado.ico"));
         AppWindow.IsShownInSwitchers = false;
         if (AppWindow.Presenter is OverlappedPresenter presenter)
@@ -82,6 +86,7 @@ public sealed partial class QuickAccessWindow : Window
     {
         if (disposing || !AppWindow.IsVisible) return;
         AppWindow.Hide(); dismissedAt = Environment.TickCount64;
+        ClearSearch();
         VisibilityUpdated?.Invoke();
     }
 
@@ -97,6 +102,7 @@ public sealed partial class QuickAccessWindow : Window
             var chromeHeight = Math.Max(0, AppWindow.Size.Height - client.Bottom);
             var gap = (int)Math.Ceiling(8 * scale);
             var contentWidth = Math.Min(360, Math.Max(1, (workArea.Width - chromeWidth - 2 * gap) / scale));
+            Suggestions.MaxHeight = Math.Clamp((workArea.Height - chromeHeight - 2 * gap) / scale - 450, 106, 265);
             Body.Measure(new Size(Math.Max(1, contentWidth - 2), double.PositiveInfinity));
             var bounds = QuickAccessPlacement.Place(workArea, anchor, (int)Math.Ceiling(contentWidth * scale) + chromeWidth,
                 (int)Math.Ceiling((Body.DesiredSize.Height + 2) * scale) + chromeHeight, gap);
@@ -113,7 +119,11 @@ public sealed partial class QuickAccessWindow : Window
         applying = true;
         try
         {
-            if (current?.Scope != next.Scope) { Number.Text = ""; Feedback.Text = ""; Feedback.Visibility = Visibility.Collapsed; }
+            if (current?.Scope != next.Scope || next.Phone.InCall && current?.Phone.InCall != true)
+            {
+                ClearSearch();
+                Feedback.Text = ""; Feedback.Visibility = Visibility.Collapsed;
+            }
             current = next;
             var phone = next.Phone;
             Connection.Text = next.Connection;
@@ -145,7 +155,7 @@ public sealed partial class QuickAccessWindow : Window
             Conversation.Content = phone.Consulting ? "Zur Rückfrage / Weiterleitung" : "Zum Gespräch";
             Dnd.IsOn = phone.DoNotDisturb; Dnd.IsEnabled = next.CanPhone && !next.Busy;
             Number.IsEnabled = next.CanPhone && !next.Busy;
-            Dial.IsEnabled = next.CanDial(Number.Text);
+            UpdateDialButton();
         }
         finally { applying = false; }
         if (AppWindow.IsVisible) ResizeToContent();
@@ -163,19 +173,91 @@ public sealed partial class QuickAccessWindow : Window
         Feedback.Text = text; Feedback.Visibility = string.IsNullOrWhiteSpace(text) ? Visibility.Collapsed : Visibility.Visible;
         if (AppWindow.IsVisible) ResizeToContent();
     }
-    public void DisposeWindow() { disposing = true; Close(); }
+    public void DisposeWindow() { disposing = true; search.Changed -= RenderSuggestions; search.Clear(); Close(); }
     private static void SetAction(Button button, string text) { AutomationProperties.SetName(button, text); ToolTipService.SetToolTip(button, text); }
     private void CloseClicked(object sender, RoutedEventArgs e) => Hide();
     private void RootKeyDown(object sender, KeyRoutedEventArgs e) { if (e.Key == VirtualKey.Escape) { e.Handled = true; Hide(); } }
-    private void NumberChanged(object sender, TextChangedEventArgs e) { if (Dial is not null) Dial.IsEnabled = current?.CanDial(Number.Text) == true; }
-    private async void NumberKeyDown(object sender, KeyRoutedEventArgs e) { if (e.Key == VirtualKey.Enter) { e.Handled = true; await DialAsync(); } }
-    private async void DialClicked(object sender, RoutedEventArgs e) => await DialAsync();
-    private async Task DialAsync()
+    public void RefreshSearch()
     {
-        if (current?.CanDial(Number.Text) != true) return;
-        SetFeedback("");
-        var scope = current.Scope;
-        if (await dial(Number.Text) && current?.Scope == scope) Number.Text = "";
+        if (!disposing && AppWindow.IsVisible) search.Refresh();
+    }
+
+    private void ClearSearch()
+    {
+        if (Number.Text.Length != 0) Number.Text = "";
+        if (search.Query.Length != 0) search.Clear();
+    }
+
+    private void NumberChanging(TextBox sender, TextBoxTextChangingEventArgs args)
+    {
+        if (disposing || Dial is null) return;
+        if (sender.Text.Length == 0) search.Clear();
+        else if (AppWindow.IsVisible && current?.Phone.InCall == false)
+            _ = search.SetQueryAsync(sender.Text);
+    }
+
+    private void UpdateDialButton()
+    {
+        var target = search.Selected?.Number ?? Number.Text;
+        Dial.IsEnabled = !dialing && !search.SelectionLost && search.Query == Number.Text && current?.CanDial(target) == true;
+        Suggestions.IsEnabled = !dialing && current is { CanPhone: true, Busy: false, Phone.Registered: true, Phone.InCall: false };
+    }
+
+    private void RenderSuggestions()
+    {
+        if (disposing) return;
+        var any = search.Rows.Length != 0;
+        var show = any || search.Searching || search.Unavailable ||
+            search.Query.Length >= 2 && search.Query.Any(char.IsLetter);
+        SearchPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        Shortcuts.Visibility = any ? Visibility.Collapsed : Visibility.Visible;
+        Suggestions.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
+        if (!ReferenceEquals(Suggestions.ItemsSource, search.Rows)) Suggestions.ItemsSource = search.Rows;
+        Suggestions.SelectedItem = search.Selected;
+        if (search.Selected is { } selected) Suggestions.ScrollIntoView(selected);
+        var hint = any ? "↑ ↓ auswählen · Enter anrufen" : "";
+        var status = search.SelectionLost ? "Ziel geändert. Bitte erneut auswählen." :
+            search.Searching ? "Adressbuch wird durchsucht …" :
+            search.Unavailable ? "Adressbuch momentan nicht erreichbar." : any ? "" : "Keine passenden Rufnummern.";
+        SearchHint.Text = string.Join("\n", new[] { hint, status }.Where(s => s.Length > 0));
+        UpdateDialButton();
+        if (AppWindow.IsVisible) ResizeToContent();
+    }
+
+    private async void NumberKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key is VirtualKey.Up or VirtualKey.Down && search.Rows.Length != 0)
+        {
+            e.Handled = true;
+            search.Move(e.Key == VirtualKey.Down ? 1 : -1);
+        }
+        else if (e.Key == VirtualKey.Enter)
+        {
+            e.Handled = true;
+            if (e.KeyStatus.WasKeyDown) return;
+            if (search.Selected is null && search.Rows.Length > 0 && Telephony.DialNumber.Normalize(Number.Text) is null)
+                search.Move(1);
+            else await DialAsync();
+        }
+    }
+    private async void SuggestionClicked(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is QuickDialTarget target) await DialAsync(target);
+    }
+    private async void DialClicked(object sender, RoutedEventArgs e) => await DialAsync();
+    private async Task DialAsync(QuickDialTarget? target = null)
+    {
+        if (disposing || dialing || !AppWindow.IsVisible || current is null) return;
+        var value = search.Resolve(Number.Text, target);
+        if (value is null || !current.CanDial(value)) return;
+        dialing = true;
+        try
+        {
+            SetFeedback("");
+            var scope = current.Scope;
+            if (await dial(value) && !disposing && current?.Scope == scope) ClearSearch();
+        }
+        finally { dialing = false; if (!disposing) UpdateDialButton(); }
     }
     private void ProfilesClicked(object sender, RoutedEventArgs e) => profiles(ProfileButton);
     private void DndToggled(object sender, RoutedEventArgs e) { if (!applying && current is { CanPhone: true, Busy: false }) command(7); }

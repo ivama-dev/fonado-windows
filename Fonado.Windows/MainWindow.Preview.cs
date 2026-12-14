@@ -46,6 +46,7 @@ public sealed partial class MainWindow
                 new() { Id = "preview-mobile", Name = "Unterwegs", DeviceIds = ["preview-iphone"] }], ActiveProfileId = "standard" }
         }.Validate(activeTenant, accountId);
         RenderProfileButton();
+        PreviewActions.Visibility = Microsoft.UI.Xaml.Visibility.Visible;
         PreviewCallButton.Visibility = Microsoft.UI.Xaml.Visibility.Visible;
         PreviewMiniButton.Visibility = Microsoft.UI.Xaml.Visibility.Visible;
         PreviewQuickButton.Visibility = Microsoft.UI.Xaml.Visibility.Visible;
@@ -84,7 +85,15 @@ public sealed partial class MainWindow
             CallDuration.Text = "1:34";
         }
         RenderDestination();
-        if (Environment.GetCommandLineArgs().Contains("--preview-tray-ui"))
+        var quickPreview = File.Exists(Path.Combine(AppContext.BaseDirectory, "qa", "quick-preview"));
+        if (quickPreview)
+        {
+            teamSnapshot.Members = [.. teamSnapshot.Members, new TeamMember { Id = "quick", Name = "Kevin Muster", Number = "510" }];
+            ConfigureAddressBookDirectory(new AddressBookPreviewApi(true, true, _ => { }));
+            addressBookDirectory!.Begin(accountId, activeTenant);
+            _ = addressBookDirectory.RefreshStatusAsync();
+        }
+        if (quickPreview || Environment.GetCommandLineArgs().Contains("--preview-tray-ui"))
         {
             CompanyName.Text = "Beispielfirma · Designvorschau"; ExtensionLabel.Text = "Deine Nebenstelle: 100";
             UpdatePhone(new(true, false, false, false, "Verbunden · Designvorschau", ""));
@@ -92,16 +101,139 @@ public sealed partial class MainWindow
                 UpdatePhone(snapshot with { InCall = true, Incoming = true, Peer = "Alex Beispiel", CallId = "preview-tray", Status = "Eingehender Anruf · Designvorschau" });
             ((Microsoft.UI.Xaml.FrameworkElement)Content).Loaded += (_, _) => DispatcherQueue.TryEnqueue(ShowQuickAccess);
         }
-        if (!TryInitializeAddressBookPreview()) VerifyProtectedStorage();
+        if (quickPreview) return;
+        if (File.Exists(Path.Combine(AppContext.BaseDirectory, "qa", "lists-preview")))
+            ShowListsPreview();
+        else if (File.Exists(Path.Combine(AppContext.BaseDirectory, "qa", "transfer-preview")))
+            ShowTransferPreview();
+        else if (File.Exists(Path.Combine(AppContext.BaseDirectory, "qa", "session-restart-preview")))
+            VerifySessionRestart();
+        else if (Environment.GetCommandLineArgs().Contains("--preview-account-ui") ||
+            File.Exists(Path.Combine(AppContext.BaseDirectory, "qa", "account-preview")))
+            ShowAccountPreview();
+        else if (!TryInitializeAddressBookPreview()) VerifyProtectedStorage();
     }
 
-    private void SetPresencePreview()
+    // Long lists for checking the real, virtualized WinUI viewports at different sizes.
+    private void ShowListsPreview()
+    {
+        var numbers = Enumerable.Range(401, 60);
+        teamSnapshot!.Members = [.. teamSnapshot.Members, .. numbers.Select(n =>
+            new TeamMember { Id = $"test-{n}", Name = $"Team Beispiel {n}", Number = n.ToString() })];
+        contacts = [.. contacts, .. numbers.Select(n =>
+            new ContactRow($"demo-{n}", $"Kontakt Beispiel {n}", n.ToString(), "Arbeit"))];
+        var clientGroup = favoriteGroups.FirstOrDefault(group => group.Id == "preview-clients-group")?.Id;
+        foreach (var n in numbers)
+        {
+            history.Add(new(Guid.NewGuid().ToString(), n.ToString(), n % 2 == 0,
+                DateTimeOffset.UtcNow.AddMinutes(-n), 72, "completed"));
+            if (!favorites.Any(f => f.Id == $"demo-{n}" || f.Number == n.ToString()))
+                favorites.Add(new($"demo-{n}", $"Favorit Beispiel {n}", n.ToString(), clientGroup));
+        }
+        PreviewPresenceButton.Visibility = Microsoft.UI.Xaml.Visibility.Collapsed;
+        RenderTeam();
+        RenderHistory();
+        RenderContacts();
+        RenderFavoriteRows();
+        TryInitializeAddressBookPreview();
+        DesktopNavigation.SelectedItem = DesktopNavigation.MenuItems
+            .OfType<Microsoft.UI.Xaml.Controls.NavigationViewItem>().First(item => item.Tag as string == "team");
+    }
+
+    // Opt-in debug fixture for the actual WinUI dialog without an account or SIP engine.
+    private void ShowTransferPreview()
+    {
+        Title = $"Fonado · Designvorschau · Windows {CurrentGeometryDpi() / 96d:P0}";
+        var people = teamSnapshot!.Members.ToList();
+        people.Add(new() { Id = "missing", Name = "David ohne Durchwahl" });
+        people.Add(new() { Id = "test-dav", Name = "Dávid Müller", Number = "271" });
+        people.Add(new() { Id = "test-dav2", Name = "Anna David", Number = "2710" });
+        people.AddRange(Enumerable.Range(401, 40).Select(n => new TeamMember
+            { Id = $"test-{n}", Name = $"Team Beispiel {n}", Number = n.ToString() }));
+        teamSnapshot.Members = people.ToArray();
+        RenderTeam();
+        UpdatePhone(new(true, true, false, false, "Gesprächsansicht · Designvorschau", "Alex Beispiel",
+            Active: true, CallId: "preview-transfer"));
+        CallDuration.Text = "1:34";
+        var timer = new Microsoft.UI.Xaml.DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
+        bool busy = true;
+        void ChangeStatus()
+        {
+            busy = !busy;
+            var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000d;
+            phonePresence!.TryApply(new() { SchemaVersion = 1, TenantId = activeTenant, SelfUserId = accountId,
+                CollectorAvailable = true, ObservedAt = now, ExpiresAt = now + 15, Members = [
+                new() { UserId = "test-dav", State = busy ? "busy" : "idle", CallCount = busy ? 1 : 0 },
+                new() { UserId = "test-dav2", State = "ringing" }] });
+            RenderPresence();
+        }
+        timer.Tick += (_, _) => ChangeStatus();
+        Closed += (_, _) => timer.Stop();
+        ChangeStatus();
+        timer.Start();
+    }
+
+    // Two manual launches of an opted-in debug preview. Use only a synthetic
+    // session next to the preview executable, never the application's login.
+    private async void VerifySessionRestart()
+    {
+        var folder = Path.Combine(AppContext.BaseDirectory, "qa", "session-restart");
+        var file = Path.Combine(folder, "session.windows");
+        const string device = "98333b41-a178-474c-aa2e-6cc99689404c";
+        var vault = new WindowsSessionVault();
+        var store = new ProtectedSessionStore(folder, vault);
+        bool IsNative() => File.ReadAllBytes(file).AsSpan().StartsWith("Fonado.Windows.Session.v1:"u8);
+        try
+        {
+            if (!File.Exists(file) || store.Load() is null)
+            {
+                var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                store.Save(new DeviceSession { DeviceId = device, UserId = "synthetic", Email = "restart@example.invalid",
+                    Token = new('a', 43), RefreshToken = new('b', 64), ExpiresAt = now + 300, DeviceExpiresAt = now + 86400 });
+                var method = IsNative() ? "Windows-Tresor" : $"DPAPI (Windows-Code {vault.WriteError})";
+                ShowNotice($"Test 1 · Testsitzung gespeichert und geprüft · {method}.", Microsoft.UI.Xaml.Controls.InfoBarSeverity.Success);
+                return;
+            }
+            var native = IsNative();
+            if (store.Load() is not { UserId: "synthetic", Email: "restart@example.invalid", DeviceId: device })
+                throw new InvalidDataException();
+            using var test = new AccountClient(store, device);
+            if (!await test.RestoreAtStartupAsync(default) || !test.CanRenew) throw new InvalidDataException();
+            test.SignOut();
+            if (store.Load() is not null) throw new InvalidDataException();
+            ShowNotice($"Test 2 · Neustart und Abmeldung erfolgreich · {(native ? "Windows-Tresor" : "DPAPI")}.", Microsoft.UI.Xaml.Controls.InfoBarSeverity.Success);
+        }
+        catch { ShowNotice("Die Testsitzung konnte nicht geprüft werden."); }
+    }
+
+    // Display-only fixture. Leave the client signed out so no action can send a request.
+    private bool accountPreview;
+    private void ShowAccountPreview()
+    {
+        accountPreview = true;
+        PreviewActions.Visibility = Microsoft.UI.Xaml.Visibility.Collapsed;
+        CompanyName.Text = "Beispiel GmbH";
+        ExtensionLabel.Text = "Deine Nebenstelle: 100";
+        AccountEmail.Text = "alex.beispiel@example.org";
+        RememberedStatus.Text = "Du bleibst auf diesem PC angemeldet.";
+        SetAccountPasswordButton.Visibility = Microsoft.UI.Xaml.Visibility.Visible;
+        Companies.ItemsSource = new Membership[] {
+            new() { Id = activeTenant, Name = CompanyName.Text, Extension = "100", Trial = new() },
+            new() { Id = "preview-second", Name = "Beispiel Service GmbH", Extension = "200", Trial = new() }
+        };
+        SetupDescription.Text = "Wähle die Firma, mit deren Nebenstelle du telefonieren möchtest.";
+        DesktopNavigation.SelectedItem = AccountTab;
+        RenderDestination();
+    }
+
+    private void SetPresencePreview(bool withPull = false)
     {
         phonePresence = new(activeTenant, accountId);
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000d;
         phonePresence.TryApply(new() { SchemaVersion = 1, TenantId = activeTenant, SelfUserId = accountId,
+            CallPull = withPull ? new() { CallId = Guid.NewGuid().ToString("N"), Platform = "ios", PeerNumber = "101" } : null,
             CollectorAvailable = true, ObservedAt = now, ExpiresAt = now + 15, Members = [
-            new() { UserId = accountId, State = "idle" },
+            new() { UserId = accountId, State = withPull ? "busy" : "idle", CallCount = withPull ? 1 : 0 },
             new() { UserId = "preview-other", State = "busy", CallCount = 1, PeerNumber = "102", PeerUserId = "preview-mara" },
             new() { UserId = "preview-mara", State = "busy", CallCount = 1, PeerNumber = "00437200101010", Direction = "outgoing" },
             new() { UserId = "preview-ringing", State = "ringing" },

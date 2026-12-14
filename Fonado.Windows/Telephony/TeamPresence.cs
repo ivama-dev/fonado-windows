@@ -9,10 +9,22 @@ public sealed class TeamPresenceState(string tenant, string user, TimeProvider? 
     private PresenceSnapshot? snapshot;
     private double? newestObserved;
     private long receivedAt;
+    // Both endpoints can advance the directory. Losing live telephone
+    // status must never make an obsolete extension assignment usable again.
+    internal int MinimumTeamRevision { get; private set; }
+    internal bool TryAcceptDirectory(TeamSnapshot team)
+    {
+        if (team.TenantId != tenant || team.SelfUserId != user ||
+            team.Revision <= 0 || team.Revision < MinimumTeamRevision) return false;
+        MinimumTeamRevision = team.Revision;
+        return true;
+    }
     public PresenceSnapshot? Current { get { Expire(); return snapshot; } }
     public bool TryApply(PresenceSnapshot next)
     {
         next.Validate(tenant, user);
+        // The team revision and the collector's observation time are independent.
+        MinimumTeamRevision = Math.Max(MinimumTeamRevision, next.TeamRevision.GetValueOrDefault());
         if (!next.CollectorAvailable) { Clear(); return true; }
         if (newestObserved is { } last && next.ObservedAt < last) return false;
         var now = time.GetUtcNow().ToUnixTimeMilliseconds() / 1000d;
@@ -74,7 +86,11 @@ public static class TeamPresenceResolver
                 detail = "Mit " + (name ?? number);
             }
         }
-        return member.State switch
+        return LineStatus(member.State, detail);
+    }
+
+    internal static PhonePresenceDisplay LineStatus(string? state, string detail = "") =>
+        state switch
         {
             "idle" => new("Frei", "", "#16813D"),
             "busy" => new("Telefoniert", detail, "#C42B1C"),
@@ -82,7 +98,6 @@ public static class TeamPresenceResolver
             "dialing" => new("Ruft an", "", "#A95B00"),
             _ => PhonePresenceDisplay.Unknown
         };
-    }
 
     // AT dial region; short extensions remain exact. Never compare number suffixes.
     public static string? NumberKey(string raw)

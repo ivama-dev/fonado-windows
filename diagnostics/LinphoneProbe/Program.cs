@@ -1,9 +1,18 @@
 using Linphone;
 using Fonado.Windows.Telephony;
 
-if (args.Contains("--calls"))
+if (args.Contains("--calls") || args.Contains("--pull"))
 {
-    try { await Fonado.Windows.Diagnostics.CallChecks.RunAsync(); return 0; }
+    try
+    {
+        if (args.Contains("--pull"))
+        {
+            await Fonado.Windows.Diagnostics.CallChecks.RunPullAsync(answer: false);
+            await Fonado.Windows.Diagnostics.CallChecks.RunPullAsync(answer: true);
+        }
+        if (args.Contains("--calls")) await Fonado.Windows.Diagnostics.CallChecks.RunAsync();
+        return 0;
+    }
     catch (Exception ex) { Console.Error.WriteLine("FAIL: " + ex.Message); return 1; }
 }
 
@@ -15,7 +24,9 @@ if (args.Contains("--audio"))
         try
         {
             await engine.Ready.WaitAsync(TimeSpan.FromSeconds(15));
+            await engine.CheckAudioParamsAsync();
             var state = await engine.GetAudioAsync(true).WaitAsync(TimeSpan.FromSeconds(10));
+            await engine.CheckAudioParamsAsync();
             if (state.InCall || state.Testing || state.Level != 0) throw new Exception("Unexpected media activity.");
             if (state.InputId is not null && !state.Inputs.Any(d => d.Id == state.InputId)) throw new Exception("Invalid input route.");
             if (state.OutputId is not null && !state.Outputs.Any(d => d.Id == state.OutputId)) throw new Exception("Invalid output route.");

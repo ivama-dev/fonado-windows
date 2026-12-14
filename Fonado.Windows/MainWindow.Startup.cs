@@ -30,6 +30,8 @@ public sealed partial class MainWindow
     {
         if (previewMode)
         {
+            StartupSummary.Text = "Automatisch im Hintergrund";
+            StartWithWindowsSwitch.IsOn = StartMinimizedSwitch.IsOn = true;
             WindowsStartupStatus.Text = "Designvorschau – der Windows-Autostart wird nicht geändert.";
             return;
         }
@@ -58,6 +60,11 @@ public sealed partial class MainWindow
         {
             StartWithWindowsSwitch.IsOn = startupRegistrationState.Enabled;
             StartWithWindowsSwitch.IsEnabled = desktopSettingsStore is not null && startupRegistrationState.CanChange && !changingWindowsStartup;
+            StartupSummary.Text = startupRegistrationState.RequiresWindowsSettings ? "Windows-Einstellungen prüfen"
+                : !startupRegistrationState.Enabled ? "Aus"
+                : desktopSettings.StartMinimized ? "Automatisch im Hintergrund" : "Automatisch mit geöffnetem Fenster";
+            StartupDetails.Visibility = startupRegistrationState.RequiresWindowsSettings ||
+                (startupRegistration is { IsPackaged: false } && startupRegistrationState.Enabled) ? Visibility.Visible : Visibility.Collapsed;
             WindowsStartupStatus.Text = startupRegistrationState.Message;
             WindowsStartupSettingsLink.Visibility = startupRegistrationState.RequiresWindowsSettings ? Visibility.Visible : Visibility.Collapsed;
             StartMinimizedSwitch.IsOn = desktopSettings.StartMinimized;

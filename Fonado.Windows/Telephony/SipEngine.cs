@@ -32,10 +32,10 @@ public sealed partial class SipEngine
     {
         callStatus = status;
         Changed?.Invoke(new(registered, call is not null, incoming, muted, status,
-            consultation is not null ? sessions.GetValueOrDefault(consultation)?.Number ?? peer : peer,
+            LiveNumber(ControlledCall),
             Active, Held, ControlledCall?.State == CallState.PausedByRemote, holdPending,
             consultation is not null || consultationTarget is not null, consultation?.State == CallState.StreamsRunning,
-            transferPending, peer, doNotDisturb, ControlledCall is { } controlled ? sessions.GetValueOrDefault(controlled)?.Id ?? "" : ""));
+            transferPending, LiveNumber(call), doNotDisturb, ControlledCall is { } controlled ? sessions.GetValueOrDefault(controlled)?.Id ?? "" : ""));
     }
 
     private void Run(SipConfiguration? configuration)
@@ -145,6 +145,11 @@ public sealed partial class SipEngine
             });
         };
         core.Listener.OnAudioDevicesListUpdated = _ => audioDevicesChanged = true;
+        core.Listener.OnAudioDeviceChanged = (_, _) =>
+        {
+            if (call is not null && sessions.TryGetValue(call, out var session) && session.Pulled)
+                audioDevicesChanged = true;
+        };
         // Native callbacks must never unwind through the C ABI.
         core.Listener.OnCallStateChanged = (_, native, state, _) =>
         {
@@ -238,11 +243,6 @@ public sealed partial class SipEngine
         parameters.AudioEnabled = true; parameters.VideoEnabled = false; parameters.MediaEncryption = MediaEncryption.SRTP;
         core.MicEnabled = true;
         call.AcceptWithParams(parameters);
-    });
-    public Task MuteAsync(bool value) => Enqueue(() =>
-    {
-        if (call is null) return;
-        core!.MicEnabled = !value; muted = value; Publish(callStatus);
     });
     public Task DtmfAsync(char digit) => Enqueue(() =>
     {

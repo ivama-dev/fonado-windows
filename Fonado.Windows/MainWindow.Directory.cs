@@ -22,7 +22,7 @@ public sealed partial class MainWindow
     private AvailabilitySnapshot? availability;
     private DispatcherQueueTimer? availabilityTimer;
     private bool availabilityPolling;
-    private bool modalOpen;
+    private bool modalOpen { get; set { field = value; RenderCallPull(); } }
 
     private void InitializeDirectory()
     {
@@ -168,7 +168,7 @@ public sealed partial class MainWindow
     {
         if (ContactsListPanel is null || ContactSourcesPanel is null || ContactsViewDescription is null) return;
         var sources = sender.SelectedItem == ContactSourcesTab;
-        ContactsListPanel.Visibility = sources ? Visibility.Collapsed : Visibility.Visible;
+        ContactsSearch.Visibility = ContactsListPanel.Visibility = sources ? Visibility.Collapsed : Visibility.Visible;
         ContactSourcesPanel.Visibility = sources ? Visibility.Visible : Visibility.Collapsed;
         ContactsViewDescription.Text = sources
             ? "Verbinde Outlook oder lade deine Windows-Kontakte. Beide Quellen erscheinen gemeinsam in der Kontaktliste."
@@ -177,6 +177,7 @@ public sealed partial class MainWindow
 
     private void RenderContacts()
     {
+        quickAccess?.RefreshSearch();
         var all = contacts.Concat(outlookContacts).DistinctBy(c => (c.Name, c.Number)).OrderBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
         var rows = all.Where(c => c.Matches(ContactsSearch.Text)).Select(c => new ContactListItem(c)).ToArray(); ContactsList.ItemsSource = rows;
         UpdateContactFavorites();
@@ -229,22 +230,39 @@ public sealed partial class MainWindow
         contacts = contacts.Where(c => !windowsContactIds.Contains(c.Id)).ToArray(); windowsContactIds.Clear();
         RenderContacts(); RefreshPeerDisplay();
     }
+    private bool CurrentDirectoryScope(TeamPresenceState state) =>
+        !closed && !closingWithEngine && account.SignedIn && ReferenceEquals(state, phonePresence) &&
+        presenceSession == account.SessionGeneration;
+
+    private bool TryApplyDirectory(TeamPresenceState state, TeamSnapshot next)
+    {
+        if (!CurrentDirectoryScope(state) || next.TenantId != activeTenant || next.SelfUserId != accountId ||
+            !state.TryAcceptDirectory(next)) return false;
+        teamSnapshot = next;
+        TeamCompany.Text = next.TenantName;
+        RenderTeam();
+        return true;
+    }
+
     private async Task RefreshTeamAsync(CancellationToken ct)
     {
-        if (activeTenant.Length == 0 || accountId.Length == 0) throw new AccountException("Bitte richte zuerst deine Nebenstelle ein.");
+        if (activeTenant.Length == 0 || accountId.Length == 0 || phonePresence is not { } state || !CurrentDirectoryScope(state))
+            throw new AccountException("Bitte richte zuerst deine Nebenstelle ein.");
         var tenant = activeTenant; var user = accountId;
         teamSnapshot = null; SetTeamRows(null); TeamDetailPanel.Visibility = Visibility.Collapsed; TeamMessage.Text = "Team wird geladen …";
+        RenderPresence();
         try
         {
             var next = await account.GetTeamAsync(tenant, user, ct); ct.ThrowIfCancellationRequested();
-            if (tenant != activeTenant || user != accountId) return;
-            teamSnapshot = next; TeamCompany.Text = next.TenantName; RenderTeam();
+            if (!CurrentDirectoryScope(state) || tenant != activeTenant || user != accountId) return;
+            if (!TryApplyDirectory(state, next) && teamSnapshot is null)
+                TeamMessage.Text = "Team wird aktualisiert …";
         }
-        catch { if (tenant == activeTenant && user == accountId) TeamMessage.Text = "Team konnte nicht geladen werden. Bitte erneut aktualisieren."; throw; }
+        catch { if (CurrentDirectoryScope(state) && tenant == activeTenant && user == accountId) TeamMessage.Text = "Team konnte nicht geladen werden. Bitte erneut aktualisieren."; throw; }
         try
         {
             var next = await account.GetAvailabilityAsync(tenant, user, ct); ct.ThrowIfCancellationRequested();
-            if (tenant != activeTenant || user != accountId) return;
+            if (!CurrentDirectoryScope(state) || tenant != activeTenant || user != accountId) return;
             await ApplyAvailabilityAsync(next);
         }
         catch (AccountException ex) when (!ex.SessionExpired) { ShowNotice("Das Team ist geladen; die Verfügbarkeit konnte noch nicht aktualisiert werden.", InfoBarSeverity.Informational); }
@@ -279,6 +297,12 @@ public sealed partial class MainWindow
             (member.Id == accountId ? "\nDeine Geräte: " + string.Join(", ", member.PersonalDevices.Select(d => d.Name)) : "");
         UpdateTeamActions();
         TeamDetailPresence.Text = selected.Phone.Text + (selected.Phone.Detail.Length == 0 ? "" : " · " + selected.Phone.Detail);
+        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+        {
+            if (closed || TeamPanel.Visibility != Visibility.Visible || TeamList.SelectedItem != selected) return;
+            TeamList.ScrollIntoView(selected);
+            TeamDetailPanel.StartBringIntoView();
+        });
     }
     private bool CanCallTeam(TeamMember member) => teamSnapshot is { } team && team.TenantId == activeTenant && team.SelfUserId == accountId &&
         team.Members.Contains(member) && member.Id != accountId && member.Callable && snapshot.Registered && !snapshot.InCall && operation is null;
@@ -303,17 +327,40 @@ public sealed partial class MainWindow
     }
     private ContentDialog NewDialog(string title, object content, string primary = "Speichern") => new()
     { XamlRoot = ((FrameworkElement)Content).XamlRoot, RequestedTheme = ElementTheme.Light, Title = title, Content = content, PrimaryButtonText = primary, CloseButtonText = "Abbrechen" };
+    private ContentDialog NewListDialog(string title, StackPanel form, string primary = "Speichern")
+    {
+        var viewport = new ScrollViewer { Content = form, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        var dialog = NewDialog(title, viewport, primary);
+        FitDialogList(dialog, (_, height) => viewport.MaxHeight = height);
+        return dialog;
+    }
+    private static void FitDialogList(ContentDialog dialog, Action<double, double> resize)
+    {
+        var root = dialog.XamlRoot;
+        // Leave room for the dialog margins, title and buttons in logical pixels.
+        void Apply() => resize(Math.Max(260, root.Size.Width - 100), Math.Max(120, root.Size.Height - 208));
+        void Changed(XamlRoot sender, XamlRootChangedEventArgs args) => Apply();
+        Apply();
+        dialog.Opened += (_, _) => { root.Changed += Changed; Apply(); };
+        dialog.Closed += (_, _) => root.Changed -= Changed;
+    }
     private async void RenameSelfClicked(object sender, RoutedEventArgs e)
     {
-        if (modalOpen || teamSnapshot is not { } current || TeamList.SelectedItem is not TeamListItem { Member: var member } || member.Id != accountId) return;
+        if (modalOpen || teamSnapshot is not { } current || phonePresence is not { } state || !CurrentDirectoryScope(state) ||
+            TeamList.SelectedItem is not TeamListItem { Member: var member } || member.Id != accountId) return;
         modalOpen = true;
         try
         {
             var input = new TextBox { Header = "Dein Anzeigename", Text = member.Name, MaxLength = 80 };
             var dialog = NewDialog("Deinen Namen ändern", input);
             dialog.PrimaryButtonClick += (_, args) => { if (string.IsNullOrWhiteSpace(input.Text)) args.Cancel = true; };
-            if (await dialog.ShowAsync() == ContentDialogResult.Primary)
-                await RunAsync(async ct => { var next = await account.RenameSelfAsync(current, accountId, input.Text.Trim(), ct); teamSnapshot = next; RenderTeam(); });
+            if (await dialog.ShowAsync() == ContentDialogResult.Primary && CurrentDirectoryScope(state) && ReferenceEquals(current, teamSnapshot))
+                await RunAsync(async ct =>
+                {
+                    var next = await account.RenameSelfAsync(current, accountId, input.Text.Trim(), ct);
+                    ct.ThrowIfCancellationRequested();
+                    TryApplyDirectory(state, next);
+                });
         }
         finally { modalOpen = false; }
     }

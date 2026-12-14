@@ -8,7 +8,7 @@ namespace Fonado.Windows;
 
 public sealed partial class MainWindow
 {
-    private bool audioDialogOpen;
+    private bool audioDialogOpen { get; set { field = value; RenderCallPull(); } }
     private MicrophoneMeter? microphoneMeter;
     private SpeakerTest? speakerTest;
     private int microphoneMeterGeneration;

@@ -50,6 +50,7 @@ public sealed partial class MainWindow
     {
         if (PageTitle is not null)
         {
+            PageScroll.ChangeView(null, 0, null, true);
             RenderDestination();
             if ((DesktopNavigation.SelectedItem as NavigationViewItem)?.Tag as string == "recents") _ = SyncHistoryAsync();
             if ((DesktopNavigation.SelectedItem as NavigationViewItem)?.Tag as string == "team" && teamSnapshot is null && configuration is not null)
@@ -64,13 +65,23 @@ public sealed partial class MainWindow
         var destination = item?.Tag as string ?? "dial";
         var ready = configuration is not null || previewMode;
         var showAccount = destination == "account" || !ready;
+        var enteringAccount = showAccount && AccountContainer.Visibility != Visibility.Visible;
         AccountContainer.Visibility = showAccount ? Visibility.Visible : Visibility.Collapsed;
         PhonePanel.Visibility = showAccount ? Visibility.Collapsed : Visibility.Visible;
-        LoginPanel.Visibility = !account.SignedIn ? Visibility.Visible : Visibility.Collapsed;
+        var signedIn = account.SignedIn;
+#if FONADO_DESIGN_PREVIEW
+        signedIn |= accountPreview;
+#endif
+        AccountColumn.MaxWidth = signedIn ? 680 : 510;
+        LoginPanel.Visibility = signedIn ? Visibility.Collapsed : Visibility.Visible;
+        AccountIdentity.Visibility = signedIn ? Visibility.Visible : Visibility.Collapsed;
         CallReturnButton.Visibility = snapshot.InCall && destination != "call" ? Visibility.Visible : Visibility.Collapsed;
-        SetupPanel.Visibility = account.SignedIn && (configuration is null || choosingCompany) ? Visibility.Visible : Visibility.Collapsed;
-        SignedInPanel.Visibility = account.SignedIn && configuration is not null && !choosingCompany ? Visibility.Visible : Visibility.Collapsed;
-        PageTitle.Text = showAccount ? (account.SignedIn ? "Konto" : "Anmelden") : item?.Content?.ToString() ?? "Wählen";
+        SetupPanel.Visibility = signedIn && (!ready || choosingCompany) ? Visibility.Visible : Visibility.Collapsed;
+        CancelCompanyButton.Visibility = choosingCompany && ready ? Visibility.Visible : Visibility.Collapsed;
+        SignedInPanel.Visibility = signedIn && ready && !choosingCompany ? Visibility.Visible : Visibility.Collapsed;
+        ChangeCompanyButton.IsEnabled = !snapshot.InCall;
+        SignOutButton.IsEnabled = !snapshot.InCall && !previewMode;
+        PageTitle.Text = showAccount ? (signedIn ? "Konto" : "Anmelden") : item?.Content?.ToString() ?? "Wählen";
         DialpadPanel.Visibility = !showAccount && destination == "dial" ? Visibility.Visible : Visibility.Collapsed;
         FavoritesPanel.Visibility = !showAccount && destination == "favorites" ? Visibility.Visible : Visibility.Collapsed;
         CallPanel.Visibility = !showAccount && destination == "call" && snapshot.InCall ? Visibility.Visible : Visibility.Collapsed;
@@ -79,8 +90,7 @@ public sealed partial class MainWindow
         ContactsPanel.Visibility = showContacts ? Visibility.Visible : Visibility.Collapsed;
         var showAddressBook = !showAccount && IsAddressBookSelected;
         AddressBookPanel.Visibility = showAddressBook ? Visibility.Visible : Visibility.Collapsed;
-        // Both directories manage their own scroll viewport.
-        PageScroll.Visibility = showContacts || showAddressBook ? Visibility.Collapsed : Visibility.Visible;
+        if (enteringAccount) PageScroll.ChangeView(null, 0, null, true);
         TeamPanel.Visibility = !showAccount && destination == "team" ? Visibility.Visible : Visibility.Collapsed;
         DndButton.Visibility = ready && !previewMode ? Visibility.Visible : Visibility.Collapsed;
         UpdateNavigationSidebar();

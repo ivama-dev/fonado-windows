@@ -194,6 +194,7 @@ public sealed partial class MainWindow
     }
     private string ContactName(string number)
     {
+        if (number == "anonymous") return "Anonym";
         var local = LocalContactNames(number);
         // Keep the existing source priority, including its conservative handling
         // of ambiguous local names. Remote lookup only fills an absent identity.
@@ -203,7 +204,7 @@ public sealed partial class MainWindow
     private void RefreshPeerDisplay()
     {
         CallPeer.Text = ContactName(snapshot.Peer);
-        CallPeerNumber.Text = CallPeer.Text == snapshot.Peer ? "" : snapshot.Peer;
+        CallPeerNumber.Text = CallPeer.Text == snapshot.Peer || snapshot.Peer == "anonymous" ? "" : snapshot.Peer;
         CallPeerNumber.Visibility = CallPeerNumber.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         OriginalCallLabel.Text = "Gehalten: " + ContactName(snapshot.OriginalPeer);
         UpdateShellStatus(); miniCall?.Update(DisplaySnapshot, callActionPending);

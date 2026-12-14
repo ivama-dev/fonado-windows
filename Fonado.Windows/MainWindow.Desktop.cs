@@ -19,7 +19,7 @@ public sealed partial class MainWindow
     private DateTimeOffset lastTrayActivity;
     private string durationText = "";
     private bool reconnectAfterCall;
-    private bool quitDialogOpen;
+    private bool quitDialogOpen { get; set { field = value; RenderCallPull(); } }
     private bool manualDoNotDisturb;
     private readonly double[] activityLevels = new double[5];
     private string activityCallId = "";
@@ -109,6 +109,7 @@ public sealed partial class MainWindow
         MinimizeToTraySwitch.IsOn = desktopSettings.MinimizeToTray;
         MinimizeToTraySwitch.IsEnabled = desktopSettingsStore is not null;
         applyingDesktopSettings = false;
+        UpdateTraySummary();
         InitializeContentZoom();
         UpdateShellStatus();
     }
@@ -132,7 +133,10 @@ public sealed partial class MainWindow
             applyingDesktopSettings = true; MinimizeToTraySwitch.IsOn = desktopSettings.MinimizeToTray; applyingDesktopSettings = false;
             ShowNotice("Die Fenstereinstellung konnte nicht gespeichert werden. Die bisherige Auswahl bleibt aktiv.");
         }
+        UpdateTraySummary();
     }
+    private void UpdateTraySummary() => TraySummary.Text = desktopSettings.MinimizeToTray
+        ? "Beim Minimieren im Infobereich" : "Beim Minimieren in der Taskleiste";
     private void UpdateShellStatus()
     {
         if (closed || TrayStatusLabel is null) return;

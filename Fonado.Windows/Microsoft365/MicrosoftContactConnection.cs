@@ -26,7 +26,7 @@ public sealed class ProtectedMicrosoftContactStore(string directory, string fona
     {
         if (value.FonadoAccountId != fonadoAccountId || value.ClientId != clientId || string.IsNullOrWhiteSpace(value.MicrosoftAccountId) || value.MicrosoftAccountId.Length > 512 ||
             value.Username is null || value.Username.Length > 512 || value.Contacts is null || value.Contacts.Length > 10000 ||
-            value.Contacts.Any(c => c is null || string.IsNullOrWhiteSpace(c.Id) || c.Id.Length > 4096 || string.IsNullOrWhiteSpace(c.Name) || c.Name.Length > 160 || c.Kind is null || c.Kind.Length > 80 || !DialNumber.IsValid(c.Number)))
+            value.Contacts.Any(c => c is null || string.IsNullOrWhiteSpace(c.Id) || c.Id.Length > 4096 || string.IsNullOrWhiteSpace(c.Name) || c.Name.Length > 160 || c.Kind is null || c.Kind.Length > 80 || !DialNumber.HasValidFormat(c.Number)))
             throw new InvalidDataException("Invalid Microsoft contact cache.");
         return value;
     }

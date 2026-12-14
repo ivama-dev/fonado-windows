@@ -5,6 +5,8 @@ using System.Net;
 using System.Text.Json;
 using System.Text;
 
+if (args is ["--session-restart-child", var testId]) return SessionRestartTests.Child(testId);
+
 static void Check(bool value, string message) { if (!value) throw new Exception(message); }
 static async Task Reject(Func<Task> action) { try { await action(); } catch (AccountException) { return; } throw new Exception("Unsafe response accepted"); }
 var json = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
@@ -17,6 +19,8 @@ try
     StartupTests.Run(Check);
     WindowGeometryTests.Run(Check);
     await StartupRecoveryTests.Run(Check);
+    await RotationRecoveryTests.Run(Check);
+    await SessionPersistenceTests.Run(Check);
     var desktopStore = new DesktopSettingsStore(folder);
     Check(desktopStore.Load().MinimizeToTray, "Tray mode not enabled by default");
     desktopStore.Save(new(MinimizeToTray: false));
@@ -58,6 +62,8 @@ try
         Check(!TrayPresentation.ShouldHideOnMinimize(mode.Item1,mode.Item2,mode.Item3,mode.Item4,mode.Item5,mode.Item6), "Unsafe hide policy");
     var idle = new SipSnapshot(true, false, false, false, "Registriert", "");
     QuickAccessChecks.Run();
+    QuickDialDirectoryChecks.Run();
+    await QuickDialSearchChecks.Run();
     TrayIdentityChecks.Run();
     Check(TrayPresentation.From(idle, "").Kind == TrayStatusKind.Ready, "Ready icon wrong");
     Check(TrayPresentation.From(idle with { Registered = false }, "Nicht angemeldet").Status == "Nicht angemeldet", "Signed-out tray status stale");
@@ -84,10 +90,19 @@ try
     Console.WriteLine("PASS: tray minimize policy, persisted settings/corruption preservation, status priority, Unicode tooltip and cached badge pixels.");
     if (!args.Contains("--skip-dpapi"))
     {
+    await SessionRestartTests.Run(Check);
     var protectedStore = new ProtectedSessionStore(folder); var session = Session(); protectedStore.Save(session);
     Check(protectedStore.Load()!.RefreshToken == session.RefreshToken, "DPAPI round trip");
     var ciphertext = File.ReadAllBytes(Path.Combine(folder, "session.protected"));
     Check(!Encoding.UTF8.GetString(ciphertext).Contains(session.RefreshToken), "Plaintext refresh token on disk");
+    // An unreadable login must not clear the user's device session or reach the network.
+    ciphertext[^1] ^= 1;
+    var sessionFile = Path.Combine(folder, "session.protected");
+    File.WriteAllBytes(sessionFile, ciphertext);
+    using var unreadable = new AccountClient(new FakeHandler(), protectedStore, device);
+    try { unreadable.Restore(); throw new Exception("Corrupt protected login restored"); }
+    catch (AccountException ex) when (!ex.SessionExpired && ex.Message.Contains("entschlüsseln")) { }
+    Check(!unreadable.SignedIn && File.ReadAllBytes(sessionFile).SequenceEqual(ciphertext), "Damaged login altered on restore");
     protectedStore.Clear(); Check(protectedStore.Load() is null, "DPAPI logout removal");
     }
     var history = new CallHistoryStore(folder, "user-A", "tenant-A"); Check(history.Load().Length == 0, "History starts empty");

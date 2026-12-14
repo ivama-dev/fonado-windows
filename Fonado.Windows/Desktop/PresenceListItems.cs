@@ -29,6 +29,7 @@ public sealed class TeamListItem(TeamMember member) : INotifyPropertyChanged
 {
     public TeamMember Member { get; } = member;
     public string Name => Member.Name;
+    public string Extension => Member.Number ?? "";
     public string Detail => Member.Detail;
     public string Initials => Member.Initials;
     public string AvailabilityLabel => Member.AvailabilityLabel;

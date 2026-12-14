@@ -47,13 +47,23 @@ try
 {
     // Portable tests use authenticated encryption; the native WinUI preview checks real Windows DPAPI.
     var cache = new CloudHistoryCache(directory, "user", "company", protection: ProtectFixture);
+    var controlLeg = new CloudHistoryEntry { Id = Guid.NewGuid().ToString(), Number = "*89",
+        StartedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds(), Outcome = "completed" };
+    snapshot.Entries = [snapshot.Entries[0], controlLeg];
+    Check(snapshot.Validate("company", "user").Single().Id == id && cache.Save(snapshot).Entries.Single().Id == id &&
+        cache.Load()!.Entries.Single().Id == id, "Call pull control leg displayed or cached");
+    snapshot.Entries = [snapshot.Entries[0]];
     cache.Save(snapshot);
     Check(cache.Load()!.Entries.Single().Id == id && cache.Load()!.Entries.Single().Name == "Bereits aufgelöster Kontakt", "Offline named history cache round-trip failed");
     var localDirectory = Path.Combine(directory, "local");
     var localStore = new CallHistoryStore(localDirectory, "user", "company");
     localStore.Load();
     var localNamed = new CallHistoryEntry(id, "0043 (0)1 234567", true, DateTimeOffset.UtcNow, 0, "missed") { Name = "Bekannter Name" };
-    localStore.Save([localNamed]);
+    var localControl = controlLeg.ToLocal();
+    localStore.Save([localNamed, localControl]);
+    var localFile = Directory.GetFiles(localDirectory, "*.json").Single();
+    Check(!File.ReadAllText(localFile).Contains("*89"), "Control leg persisted locally");
+    File.WriteAllText(localFile, JsonSerializer.Serialize(new[] { localNamed, localControl }));
     var localRestored = localStore.Load().Single();
     Check(localRestored.Name == "Bekannter Name" && localRestored.Number == localNamed.Number && localRestored.Id == id, "Named local history changed callback or identity");
     var legacyLocal = new { localNamed.Id, localNamed.Number, localNamed.Incoming, localNamed.StartedAt, localNamed.DurationSeconds, localNamed.Outcome };

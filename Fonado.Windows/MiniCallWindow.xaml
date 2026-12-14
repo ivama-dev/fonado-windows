@@ -36,7 +36,7 @@
     <Button.Flyout>
      <MenuFlyout>
       <MenuFlyoutItem x:Name="Keypad" Text="Tastenfeld" Click="KeypadClicked"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE80A;"/></MenuFlyoutItem.Icon></MenuFlyoutItem>
-      <MenuFlyoutItem x:Name="Transfer" Text="Weiterleiten / Rückfrage" Click="TransferClicked"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8F2;"/></MenuFlyoutItem.Icon></MenuFlyoutItem>
+      <MenuFlyoutItem x:Name="Transfer" Text="Vermitteln" Click="TransferClicked"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8F2;"/></MenuFlyoutItem.Icon></MenuFlyoutItem>
       <MenuFlyoutSeparator/>
       <MenuFlyoutItem Text="Gespräch in Fonado öffnen" Click="OpenClicked"/>
      </MenuFlyout>

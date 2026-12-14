@@ -96,9 +96,6 @@ public sealed partial class MainWindow
         Text = text, TextWrapping = TextWrapping.Wrap, FontSize = heading ? 16 : 13,
         FontWeight = heading ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal
     };
-    private ContentDialog ProfileDialog(string title, StackPanel form) => NewDialog(title,
-        new ScrollViewer { Content = form, MaxHeight = 460, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled }, "");
-
     private async void ManageProfilesClicked(object sender, RoutedEventArgs e)
     {
         if (!CanOpenProfiles) return;
@@ -116,7 +113,7 @@ public sealed partial class MainWindow
                 form.Children.Add(ProfileText("Wähle, auf welchen Geräten eingehende Anrufe klingeln. Dein Profil gilt auf allen Fonado-Geräten dieser Firma."));
                 if (current.ProfilesAvailable != true) form.Children.Add(ProfileText("Der Telefonieserver hat die Profilsteuerung noch nicht bestätigt."));
                 var feedback = ProfileText("");
-                var dialog = ProfileDialog("Deine Anrufprofile", form); dialog.CloseButtonText = "Fertig";
+                var dialog = NewListDialog("Deine Anrufprofile", form, ""); dialog.CloseButtonText = "Fertig";
                 dialog.Closing += (_, args) => { if (profileBusy && ProfileContextCurrent(context)) args.Cancel = true; };
                 void FillRows()
                 {
@@ -200,7 +197,7 @@ public sealed partial class MainWindow
         void RefreshEmpty() => empty.Visibility = selected.Values.Any(b => b.IsChecked == true) ? Visibility.Collapsed : Visibility.Visible;
         foreach (var box in selected.Values) { box.Checked += (_, _) => RefreshEmpty(); box.Unchecked += (_, _) => RefreshEmpty(); } RefreshEmpty();
         var feedback = ProfileText(""); form.Children.Add(feedback);
-        var dialog = ProfileDialog(isNew ? "Neues Anrufprofil" : "Profil bearbeiten", form);
+        var dialog = NewListDialog(isNew ? "Neues Anrufprofil" : "Profil bearbeiten", form, "");
         dialog.PrimaryButtonText = "Speichern"; dialog.CloseButtonText = "Zurück";
         if (!isNew) dialog.SecondaryButtonText = "Profil löschen";
         dialog.Closing += (_, args) => { if (profileBusy && ProfileContextCurrent(context)) args.Cancel = true; };
