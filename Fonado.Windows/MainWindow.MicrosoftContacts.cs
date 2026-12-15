@@ -147,7 +147,7 @@ public sealed partial class MainWindow
         var company = microsoftCompany; var owner = accountId;
         MicrosoftCompanyConnection next;
         try { next = await account.GetMicrosoftCompanyAsync(company, ct); }
-        catch (AccountException ex) when (ex.StatusCode is 403 or 404)
+        catch (AccountException ex) when (!ex.SessionExpired && ex.StatusCode is (403 or 404))
         {
             await ForgetMicrosoftContactsAsync(); microsoftMessage = "Die Firmenverbindung ist nicht mehr verfügbar. Bitte kontaktiere euren Administrator.";
             UpdateMicrosoftContactsUi(); throw new OperationCanceledException(ct);
@@ -187,7 +187,7 @@ public sealed partial class MainWindow
         if (normalized is null) return [];
         static string MatchKey(string? value) => AddressBookLookupNumber.TryNormalize(value, out var key, out _) ? key : DialNumber.Normalize(value) ?? value ?? "";
         var matchKey = MatchKey(normalized);
-        return favorites.Where(f => MatchKey(f.Number) == matchKey).Select(f => f.Name).Concat(contacts.Concat(outlookContacts).Where(c => MatchKey(c.Number) == matchKey).Select(c => c.Name))
+        return favorites.Where(f => MatchKey(f.Number) == matchKey && FavoriteInCurrentDirectory(f)).Select(f => f.Name).Concat(contacts.Concat(outlookContacts).Where(c => MatchKey(c.Number) == matchKey).Select(c => c.Name))
             .Concat(teamSnapshot is { } team && team.TenantId == activeTenant && team.SelfUserId == accountId
                 ? team.Members.Where(m => MatchKey(m.Number) == matchKey).Select(m => m.Name) : [])
             .Where(name => !string.IsNullOrWhiteSpace(name)).Distinct(StringComparer.CurrentCultureIgnoreCase).ToArray();

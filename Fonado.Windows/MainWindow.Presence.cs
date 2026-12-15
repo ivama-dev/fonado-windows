@@ -15,6 +15,7 @@ public sealed partial class MainWindow
     private TeamPresenceState? phonePresence;
     private CancellationTokenSource? presencePolling;
     private CancellationTokenSource? directoryPolling;
+    private string? presenceAccessNotice;
     private bool presenceForeground;
     private int presenceSession;
 
@@ -44,6 +45,7 @@ public sealed partial class MainWindow
 
     private void StopPresence()
     {
+        presenceAccessNotice = null;
         pullBlockedUntil.Clear();
         presenceLifetime?.Cancel(); presenceLifetime?.Dispose(); presenceLifetime = null;
         presenceTimer?.Stop(); presenceExpiryTimer?.Stop(); phonePresence = null;
@@ -65,6 +67,7 @@ public sealed partial class MainWindow
         }
         if (phonePresence is null || presenceSession != account.SessionGeneration)
         {
+            presenceAccessNotice = null;
             presenceLifetime?.Cancel(); presenceLifetime?.Dispose(); presenceLifetime = null;
             pullBlockedUntil.Clear();
             phonePresence = new(activeTenant, accountId); presenceSession = account.SessionGeneration;
@@ -84,6 +87,15 @@ public sealed partial class MainWindow
         bool Current() => !closed && !closingWithEngine && !ct.IsCancellationRequested &&
             ReferenceEquals(lifetime, presenceLifetime) && ReferenceEquals(state, phonePresence) &&
             tenant == activeTenant && user == accountId && session == account.SessionGeneration;
+        void ReportAccessDenial(AccountException error)
+        {
+            // A company-scoped denial must not launch a browser or sign out other memberships.
+            if (!Current()) return;
+            state.Clear();
+            RenderPresence();
+            if (presenceAccessNotice != error.ServiceCode) ShowNotice(error.Message);
+            presenceAccessNotice = error.ServiceCode;
+        }
         presencePolling = lifetime;
         try
         {
@@ -99,6 +111,7 @@ public sealed partial class MainWindow
                 TeamMessage.Text = "Team wird aktualisiert …";
             }
             else if (applied) RenderPresence();
+            if (teamSnapshot is not null) presenceAccessNotice = null;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         catch (AccountException ex) when (ex.SessionExpired)
@@ -106,6 +119,11 @@ public sealed partial class MainWindow
             if (!closed && ReferenceEquals(lifetime, presenceLifetime) && tenant == activeTenant && user == accountId && !account.SignedIn)
                 ResetSession();
             else if (Current()) { state.Clear(); RenderPresence(); }
+        }
+        catch (AccountException ex) when (ex.ServiceCode is "entra_required" or "entra_suspended")
+        {
+            ReportAccessDenial(ex);
+            return;
         }
         catch { if (Current()) { state.Clear(); RenderPresence(); } }
         finally { if (ReferenceEquals(presencePolling, lifetime)) presencePolling = null; }
@@ -118,12 +136,16 @@ public sealed partial class MainWindow
         {
             var directory = await account.GetTeamAsync(tenant, user, ct);
             if (!Current() || teamSnapshot is not null || operation is not null) return;
-            TryApplyDirectory(state, directory);
+            if (TryApplyDirectory(state, directory)) presenceAccessNotice = null;
         }
         catch (AccountException ex) when (ex.SessionExpired)
         {
             if (!closed && ReferenceEquals(lifetime, presenceLifetime) && tenant == activeTenant && user == accountId && !account.SignedIn)
                 ResetSession();
+        }
+        catch (AccountException ex) when (ex.ServiceCode is "entra_required" or "entra_suspended")
+        {
+            if (teamSnapshot is null) ReportAccessDenial(ex);
         }
         catch { /* Keep current phone status when the optional directory is unavailable. */ }
         finally { if (ReferenceEquals(directoryPolling, lifetime)) directoryPolling = null; }
@@ -133,14 +155,16 @@ public sealed partial class MainWindow
     {
         favoriteRows = favorites.Select(f => new FavoriteListItem(f)).ToArray();
         var sections = favoriteGroups.Select((g, i) => new FavoriteGroupSection(g.Id, g.Name,
-            favoriteRows.Where(f => f.Favorite.GroupId == g.Id).ToArray(), i > 0, i < favoriteGroups.Count - 1)).ToList();
-        sections.Add(new(null, "Ohne Gruppe", favoriteRows.Where(f => f.Favorite.GroupId is null).ToArray(), false, false, favoriteGroups.Count > 0));
+            favoriteRows.Where(f => f.Favorite.GroupId == g.Id || (g.Id == CloudFavoriteLibrary.GeneralId && f.Favorite.GroupId is null)).ToArray(), i > 0, i < favoriteGroups.Count - 1)).ToList();
+        if (!favoriteGroups.Any(g => g.Id == CloudFavoriteLibrary.GeneralId))
+            sections.Add(new(null, "Allgemein", favoriteRows.Where(f => f.Favorite.GroupId is null).ToArray(), false, false, favoriteGroups.Count > 0));
         FavoriteSections.ItemsSource = sections;
-        FavoriteSections.Visibility = favorites.Count > 0 || favoriteGroups.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        var empty = favorites.Count == 0 && !favoriteGroups.Any(g => g.Id != CloudFavoriteLibrary.GeneralId);
+        FavoriteSections.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
         AddFavoriteButton.IsEnabled = favoritesStore is not null;
         AddFavoriteGroupButton.IsEnabled = favoritesStore is not null && favoriteGroups.Count < 50;
-        NoFavorites.Visibility = favorites.Count == 0 && favoriteGroups.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        FavoriteOrderHint.Visibility = favoriteGroups.Count > 0 || favorites.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        NoFavorites.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+        FavoriteOrderHint.Visibility = favoriteGroups.Count > 1 || favorites.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         RenderPresence();
     }
 

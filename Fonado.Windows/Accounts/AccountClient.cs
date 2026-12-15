@@ -8,6 +8,7 @@ namespace Fonado.Windows.Accounts;
 
 public sealed class AccountException(string message, bool sessionExpired = false, int? statusCode = null, string? serviceCode = null) : Exception(message)
 {
+    internal const string SuspendedMessage = "Dein Zugang zu dieser Firma ist gesperrt. Bitte wende dich an deine Firmenadministration.";
     public bool SessionExpired { get; } = sessionExpired;
     public int? StatusCode { get; } = statusCode;
     public string? ServiceCode { get; } = serviceCode;
@@ -40,6 +41,7 @@ public sealed class AccountSummary
 {
     public string Id { get; set; } = "";
     public string Email { get; set; } = "";
+    public string? AuthMethod { get; set; }
     public bool? PasswordConfigured { get; set; }
     public bool? PasswordManaged { get; set; }
 }
@@ -115,13 +117,20 @@ public sealed partial class AccountClient : IDisposable
 
     public AccountClient() : this(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }) { }
     public AccountClient(HttpMessageHandler handler) => http = new(handler) { Timeout = TimeSpan.FromSeconds(20) };
+    internal string? EndedSessionMessage { get; private set; }
     public void SignOut()
     {
         loginGeneration++;
         token = "";
         remembered = null;
         RememberFailed = false;
+        EndedSessionMessage = null;
         ClearSavedLogin();
+    }
+    private void EndSession(AccountException error)
+    {
+        SignOut();
+        EndedSessionMessage = error.Message;
     }
     private sealed class TokenResponse { public string Token { get; set; } = ""; }
     private sealed class ChallengeResponse { public string Challenge { get; set; } = ""; }
@@ -150,6 +159,7 @@ public sealed partial class AccountClient : IDisposable
     private void SetToken(string value)
     {
         if (string.IsNullOrWhiteSpace(value)) throw new AccountException("Der Kontodienst hat keine gültige Sitzung zurückgegeben.");
+        EndedSessionMessage = null;
         token = value;
         loginGeneration++;
     }
@@ -190,11 +200,14 @@ public sealed partial class AccountClient : IDisposable
         try { return await SendRequestAsync<T>(path, body, ct, authenticated, requestToken); }
         catch (AccountException ex) when (ex.SessionExpired && authenticated && generation == loginGeneration)
         {
-            if (ex.ServiceCode == "device_reauthentication_required") { SignOut(); throw; }
-            if (!CanRenew) { SignOut(); throw; }
+            if (ex.ServiceCode is "device_reauthentication_required" or "entra_required" or "entra_suspended" || !CanRenew)
+            {
+                EndSession(ex);
+                throw;
+            }
             await RenewAsync(ct, requestToken);
             try { return await SendRequestAsync<T>(path, body, ct, authenticated); }
-            catch (AccountException retry) when (retry.SessionExpired && generation == loginGeneration) { SignOut(); throw; }
+            catch (AccountException retry) when (retry.SessionExpired && generation == loginGeneration) { EndSession(retry); throw; }
         }
     }
     private async Task<T> SendRequestAsync<T>(string path, object? body, CancellationToken ct, bool authenticated, string? bearer = null)
@@ -209,19 +222,38 @@ public sealed partial class AccountClient : IDisposable
         if (body is not null)
         {
             // The account service requires Content-Length and does not accept chunked JSON.
-            request.Content = new ByteArrayContent(JsonSerializer.SerializeToUtf8Bytes(body, Json));
+            request.Content = new ByteArrayContent(JsonSerializer.SerializeToUtf8Bytes(body,
+                path == "cloud/favorites" ? FavoritesJson : Json));
             request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json") { CharSet = "utf-8" };
         }
         using var response = await http.SendAsync(request, ct);
         if (generation != loginGeneration) throw new OperationCanceledException();
         if (!response.IsSuccessStatusCode)
         {
-            var serviceCode = path == "cloud/device-configuration" && response.StatusCode is
-                HttpStatusCode.BadRequest or HttpStatusCode.Conflict or HttpStatusCode.Unauthorized
-                ? await ReadProvisioningErrorCodeAsync(response.Content, ct) : null;
-            if (serviceCode == "device_limit_reached" && response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Conflict)
+            var provisioning = path == "cloud/device-configuration";
+            var status = response.StatusCode;
+            var serviceCode = status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden ||
+                (provisioning && status is HttpStatusCode.BadRequest or HttpStatusCode.Conflict)
+                ? await ReadServiceErrorCodeAsync(response.Content, ct) : null;
+            ct.ThrowIfCancellationRequested();
+            if (generation != loginGeneration) throw new OperationCanceledException();
+
+            if ((status == HttpStatusCode.Forbidden && serviceCode == "entra_required") ||
+                (status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden && serviceCode == "entra_suspended"))
+            {
+                // A tenant-level denial cannot revoke another membership. Only the
+                // session endpoints can invalidate this local account grant.
+                if (authenticated && request.Headers.Authorization?.Parameter != token) throw new OperationCanceledException();
+                var terminal = path is "account/me" or "cloud/me" or "account/device/refresh";
+                var message = serviceCode == "entra_suspended" ? AccountException.SuspendedMessage
+                    : authenticated && !terminal
+                        ? "Diese Firma verlangt Microsoft. Melde dich ab und wähle „Mit Microsoft anmelden“."
+                        : "Für diese Firma ist die Microsoft-Anmeldung erforderlich. Wähle „Mit Microsoft anmelden“.";
+                throw new AccountException(message, terminal, (int)status, serviceCode);
+            }
+            if (provisioning && serviceCode == "device_limit_reached" && response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Conflict)
                 throw new AccountException("Das Gerätelimit für deine Nebenstelle ist erreicht. Bitte melde ein nicht mehr verwendetes Gerät im Kundenbereich ab und versuche es erneut.", statusCode: (int)response.StatusCode, serviceCode: serviceCode);
-            if (serviceCode == "device_reauthentication_required" && response.StatusCode == HttpStatusCode.Unauthorized)
+            if (provisioning && serviceCode == "device_reauthentication_required" && response.StatusCode == HttpStatusCode.Unauthorized)
                 throw new AccountException("Dieses Gerät wurde abgemeldet. Bitte melde dich erneut an, um es wieder einzurichten.", true, 401, serviceCode);
             if (response.StatusCode == HttpStatusCode.Unauthorized && (authenticated || path == "account/device/refresh"))
             {
@@ -251,7 +283,7 @@ public sealed partial class AccountClient : IDisposable
         }
         catch (JsonException) { throw new AccountException("Die Antwort des Kontodienstes konnte nicht gelesen werden."); }
     }
-    private static async Task<string?> ReadProvisioningErrorCodeAsync(HttpContent content, CancellationToken ct)
+    private static async Task<string?> ReadServiceErrorCodeAsync(HttpContent content, CancellationToken ct)
     {
         // Only a bounded, known machine code is accepted. Service text, response
         // bodies and credentials are never shown or logged by this path.
@@ -271,9 +303,12 @@ public sealed partial class AccountClient : IDisposable
             if (length > limit) return null;
             using var json = JsonDocument.Parse(bytes.AsMemory(0, length));
             if (json.RootElement.ValueKind != JsonValueKind.Object ||
+                json.RootElement.EnumerateObject().Count(p => p.NameEquals("code")) != 1 ||
                 !json.RootElement.TryGetProperty("code", out var code) || code.ValueKind != JsonValueKind.String) return null;
             return code.GetString() switch
             {
+                "entra_required" => "entra_required",
+                "entra_suspended" => "entra_suspended",
                 "device_limit_reached" => "device_limit_reached",
                 "device_reauthentication_required" => "device_reauthentication_required",
                 _ => null

@@ -129,7 +129,8 @@
         <Grid.ColumnDefinitions><ColumnDefinition x:Name="AccountColumn" Width="*" MaxWidth="510"/></Grid.ColumnDefinitions>
         <StackPanel Spacing="20" SizeChanged="AccountContentSizeChanged">
          <StackPanel x:Name="LoginPanel" Spacing="14">
-          <TextBlock Text="Melde dich mit der E-Mail-Adresse deines Fonado-Kontos an." TextWrapping="Wrap" Foreground="{ThemeResource FonadoMuted}"/>
+          <TextBlock Text="Melde dich mit deinem verknüpften Microsoft-Firmenkonto oder deiner Fonado-E-Mail-Adresse an." TextWrapping="Wrap" Foreground="{ThemeResource FonadoMuted}"/>
+          <Button Content="Mit Microsoft anmelden" Click="EntraSignInClicked" HorizontalAlignment="Stretch" Padding="12,9" ToolTipService.ToolTip="Microsoft-365-Anmeldung im Browser öffnen"/>
           <TextBox x:Name="Email" Header="E-Mail-Adresse" PlaceholderText="name@firma.at" InputScope="EmailSmtpAddress" TextChanged="EmailChanged" KeyDown="EmailKeyDown" AutomationProperties.Name="E-Mail-Adresse"/>
           <CheckBox x:Name="RememberDevice" IsChecked="True" AutomationProperties.Name="Auf diesem PC angemeldet bleiben">
            <TextBlock Text="Auf diesem PC angemeldet bleiben" TextWrapping="Wrap"/>
@@ -309,6 +310,7 @@
           <Button x:Name="AddFavoriteGroupButton" Click="AddFavoriteGroupClicked" AutomationProperties.Name="Gruppe anlegen"><StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE8B7;" FontSize="16"/><TextBlock Text="Gruppe anlegen"/></StackPanel></Button>
           <Button x:Name="AddFavoriteButton" Content="Favorit hinzufügen" Click="AddFavoriteClicked"/>
          </StackPanel>
+         <TextBlock x:Name="FavoriteSyncStatus" Text="Favoriten gehören zu deinem Fonado-Konto." FontSize="12" Foreground="{ThemeResource FonadoMuted}" TextWrapping="Wrap"/>
          <TextBlock x:Name="FavoriteOrderHint" Text="Ziehe Gruppen und Favoriten am Griff in die gewünschte Reihenfolge. Weitere Aktionen findest du unter ···." FontSize="12" Foreground="{ThemeResource FonadoMuted}" TextWrapping="Wrap"/>
          <TextBlock x:Name="NoFavorites" Text="Deine Favoriten&#x0a;Füge Kontakte hinzu, um sie hier schnell anzurufen." TextWrapping="Wrap" TextAlignment="Center" Margin="0,60,0,0" Foreground="{ThemeResource FonadoMuted}"/>
          <ItemsControl x:Name="FavoriteSections" HorizontalContentAlignment="Stretch">
@@ -328,7 +330,7 @@
               <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="2" Visibility="{Binding ActionsVisibility}">
                <Button Tag="{Binding}" Click="FavoriteGroupUpClicked" IsEnabled="{Binding CanMoveUp}" Background="Transparent" BorderThickness="0" Padding="7" ToolTipService.ToolTip="Gruppe nach oben" AutomationProperties.Name="Gruppe nach oben"><FontIcon Glyph="&#xE70E;" FontSize="12"/></Button>
                <Button Tag="{Binding}" Click="FavoriteGroupDownClicked" IsEnabled="{Binding CanMoveDown}" Background="Transparent" BorderThickness="0" Padding="7" ToolTipService.ToolTip="Gruppe nach unten" AutomationProperties.Name="Gruppe nach unten"><FontIcon Glyph="&#xE70D;" FontSize="12"/></Button>
-               <Button Tag="{Binding}" Click="FavoriteGroupMoreClicked" Background="Transparent" BorderThickness="0" Padding="7" ToolTipService.ToolTip="Gruppe bearbeiten" AutomationProperties.Name="Gruppe bearbeiten"><FontIcon Glyph="&#xE712;" FontSize="16"/></Button>
+               <Button Tag="{Binding}" Click="FavoriteGroupMoreClicked" Visibility="{Binding EditVisibility}" Background="Transparent" BorderThickness="0" Padding="7" ToolTipService.ToolTip="Gruppe bearbeiten" AutomationProperties.Name="Gruppe bearbeiten"><FontIcon Glyph="&#xE712;" FontSize="16"/></Button>
               </StackPanel>
              </Grid>
             </Border>
@@ -525,7 +527,13 @@
      </Viewbox>
     </Grid>
     <StackPanel Grid.Row="2" Spacing="8" Margin="28,0,28,16">
-     <ProgressRing x:Name="Progress" IsActive="False" Visibility="Collapsed" Width="24" Height="24" HorizontalAlignment="Left"/>
+     <!-- Cancelling a browser sign-in must stay available while Actions is disabled. -->
+     <Grid ColumnSpacing="12">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+      <ProgressRing x:Name="Progress" IsActive="False" Visibility="Collapsed" Width="24" Height="24" HorizontalAlignment="Left"/>
+      <TextBlock x:Name="EntraHint" Grid.Column="1" TextWrapping="Wrap" Visibility="Collapsed" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+      <Button x:Name="EntraCancel" Grid.Column="2" Content="Abbrechen" Click="CancelEntraSignInClicked" Visibility="Collapsed" AutomationProperties.Name="Microsoft-Anmeldung abbrechen"/>
+     </Grid>
      <InfoBar x:Name="Notice" IsOpen="False" IsClosable="True" Severity="Error"/>
     </StackPanel>
    </Grid>

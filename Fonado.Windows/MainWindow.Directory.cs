@@ -28,6 +28,7 @@ public sealed partial class MainWindow
     {
         InitializePresence();
         InitializeHistoryAddressBook();
+        InitializeFavoriteSync();
         try { windowsContactCapability = AppCapability.Create("contacts"); windowsContactCapability.AccessChanged += WindowsContactAccessChanged; }
         catch { /* Unsupported capability queries never request additional permissions. */ }
         Closed += (_, _) =>
@@ -159,8 +160,17 @@ public sealed partial class MainWindow
     {
         if (sender is not Button { Tag: ContactRow contact } || favoritesStore is null ||
             (!contacts.Contains(contact) && !outlookContacts.Contains(contact) && !IsCurrentAddressBookPhone(contact)) || DialNumber.Normalize(contact.Number) is not { } number) return;
-        if (favorites.Any(f => f.Number == number)) return;
-        if (SaveFavorites(favorites.Append(new Favorite(Guid.NewGuid().ToString(), contact.Name.Trim(), number))))
+        AddContactFavorite(new Favorite(Guid.NewGuid().ToString(), contact.Name.Trim(), number));
+    }
+    private bool FavoriteInCurrentDirectory(Favorite favorite) =>
+        TeamPresenceResolver.IsCurrentFavorite(favorite, teamSnapshot, activeTenant, accountId);
+    private HashSet<string> FavoriteNumberKeys() => favorites.Where(FavoriteInCurrentDirectory)
+        .Select(f => TeamPresenceResolver.FavoriteKey(f.Number)).ToHashSet(StringComparer.Ordinal);
+    private void AddContactFavorite(Favorite contact)
+    {
+        if (favoritesStore is null || favorites.Any(f => f.Id == contact.Id) ||
+            FavoriteNumberKeys().Contains(TeamPresenceResolver.FavoriteKey(contact.Number))) return;
+        if (SaveFavorites(favorites.Append(contact)))
             ShowNotice("Kontakt in deinen Favoriten gespeichert.", InfoBarSeverity.Success);
     }
     private void ContactsSearchChanged(object sender, TextChangedEventArgs e) { if (ContactsList is not null) RenderContacts(); }
@@ -191,8 +201,8 @@ public sealed partial class MainWindow
         UpdateAddressBookFavoriteButtons();
         RefreshAddressBookHistoryNames();
         if (ContactsList?.ItemsSource is not ContactListItem[] rows) return;
-        var numbers = favorites.Select(f => f.Number).ToHashSet(StringComparer.Ordinal);
-        foreach (var row in rows) row.UpdateFavoriteState(numbers.Contains(row.Contact.Number), favoritesStore is not null);
+        var numbers = FavoriteNumberKeys();
+        foreach (var row in rows) row.UpdateFavoriteState(numbers.Contains(TeamPresenceResolver.FavoriteKey(row.Contact.Number)), favoritesStore is not null);
     }
     private async void LoadContactsClicked(object sender, RoutedEventArgs e) => await RunAsync(async ct =>
     {
@@ -241,6 +251,8 @@ public sealed partial class MainWindow
         teamSnapshot = next;
         TeamCompany.Text = next.TenantName;
         RenderTeam();
+        UpdateContactFavorites();
+        RefreshPeerDisplay();
         return true;
     }
 
@@ -320,9 +332,10 @@ public sealed partial class MainWindow
             teamSnapshot?.TenantId != activeTenant || teamSnapshot.SelfUserId != accountId || !teamSnapshot.Members.Contains(member)) return;
         var id = TeamPresenceResolver.FavoriteId(activeTenant, member.Id);
         if (favorites.Any(f => f.Id == id)) { ShowNotice("Diese Person ist bereits in deinen Favoriten.", InfoBarSeverity.Informational); return; }
-        var existing = favorites.FirstOrDefault(f => !f.Id.StartsWith("team:", StringComparison.Ordinal) && f.Number == member.Number);
-        var favorite = new Favorite(id, existing?.Name ?? member.Name, member.Number!, existing?.GroupId);
-        if (SaveFavorites(existing is null ? favorites.Append(favorite) : favorites.Select(f => f.Id == existing.Id ? favorite : f)))
+        // Phone and directory contacts can share the same number. Their stable IDs
+        // and group assignments must survive adding the internal team member.
+        var favorite = new Favorite(id, member.Name, member.Number!, Role: "Team");
+        if (SaveFavorites(favorites.Append(favorite)))
             ShowNotice("Im Favoritenverzeichnis gespeichert.", InfoBarSeverity.Success);
     }
     private ContentDialog NewDialog(string title, object content, string primary = "Speichern") => new()

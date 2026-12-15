@@ -95,6 +95,12 @@ public sealed partial class SipEngine
         }
     }
 
+    // LC_SIP_TRANSPORT_DONTBIND (-2): keep TLS for the outbound registration and
+    // receive requests on that flow. A random port (-1) opens a Windows listener.
+    // Setting all three transports to zero in the config may enable UDP 5060.
+    internal const string ClientConfig = "[sip]\nstore_auth_info=0\nsip_port=0\nsip_tcp_port=0\nsip_tls_port=-2\n" +
+        "[storage]\nuri=null\ncall_logs_db_uri=null\n[video]\nenabled=0\ncapture=0\ndisplay=0\n";
+
     private void Initialize(SipConfiguration? c)
     {
         var resources = Path.Combine(AppContext.BaseDirectory, "share");
@@ -110,7 +116,7 @@ public sealed partial class SipEngine
         var data = Path.Combine(ExistingInstallation.DataDirectory, "engine");
         Directory.CreateDirectory(data);
         factory.DataDir = factory.ConfigDir = factory.CacheDir = data;
-        var config = factory.CreateConfigFromString("[sip]\nstore_auth_info=0\nsip_port=0\nsip_tcp_port=0\nsip_tls_port=-1\n[storage]\nuri=null\ncall_logs_db_uri=null\n[video]\nenabled=0\ncapture=0\ndisplay=0\n");
+        var config = factory.CreateConfigFromString(ClientConfig);
         core = factory.CreateCoreWithConfig(config, IntPtr.Zero);
         core.AutoIterateEnabled = false;
         core.VideoCaptureEnabled = core.VideoDisplayEnabled = core.VideoPreviewEnabled = false;
@@ -127,6 +133,9 @@ public sealed partial class SipEngine
         core.IncTimeout = 45;
         core.SetUserAgent("Fonado-Windows", "0.1");
         core.RootCa = roots;
+#if FONADO_CALL_DIAGNOSTICS
+        if (c?.Server == "127.0.0.1") ConfigureTestRegistrar();
+#endif
         core.VerifyServerCertificates(true);
         core.VerifyServerCn(true);
         core.MediaEncryption = MediaEncryption.SRTP;

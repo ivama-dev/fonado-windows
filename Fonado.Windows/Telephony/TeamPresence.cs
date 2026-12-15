@@ -51,6 +51,23 @@ public sealed record PhonePresenceDisplay(string Text, string Detail, string Col
 public static class TeamPresenceResolver
 {
     public static string FavoriteId(string tenant, string user) => $"team:{tenant}:{user}";
+    // The library is personal. A team extension is only meaningful in its original
+    // company and must still belong to that team member before it is used.
+    public static bool IsCurrentFavorite(Favorite favorite, TeamSnapshot? team, string tenant, string user) =>
+        !favorite.Id.StartsWith("team:", StringComparison.Ordinal) ||
+        FavoriteMember(favorite, team, tenant, user) is not null;
+    public static string FavoriteKey(string number) => NumberKey(number) ?? DialNumber.Normalize(number) ?? number;
+    public static Favorite AddressBookFavorite(AddressBookContact contact, AddressBookPhone phone)
+    {
+        var number = DialNumber.Normalize(phone.Value) ?? throw new InvalidDataException("Ungültige Rufnummer.");
+        // Apple uses the original phone spelling in the ID, including any spaces.
+        var id = $"ldap:{contact.Id}:{phone.Value}";
+        if (id.EnumerateRunes().Count() > 256 || id.Any(char.IsControl)) id = Guid.NewGuid().ToString();
+        var role = contact.Company.Trim();
+        if (role.Length == 0 || role.EnumerateRunes().Count() > 128 || role.Any(char.IsControl)) role = "Adressbuch";
+        return new Favorite(id, contact.DisplayName.Trim(), number, Role: role)
+            { OriginalNumber = phone.Value.EnumerateRunes().Count() <= 128 ? phone.Value : null };
+    }
     public static TeamMember? FavoriteMember(Favorite favorite, TeamSnapshot? team, string tenant, string user)
     {
         if (team is null || team.TenantId != tenant || team.SelfUserId != user) return null;

@@ -53,6 +53,7 @@ public sealed partial class MainWindow
             PageScroll.ChangeView(null, 0, null, true);
             RenderDestination();
             if ((DesktopNavigation.SelectedItem as NavigationViewItem)?.Tag as string == "recents") _ = SyncHistoryAsync();
+            if (ReferenceEquals(DesktopNavigation.SelectedItem, FavoritesTab)) _ = SyncFavoritesAsync();
             if ((DesktopNavigation.SelectedItem as NavigationViewItem)?.Tag as string == "team" && teamSnapshot is null && configuration is not null)
                 _ = RunAsync(RefreshTeamAsync);
             if (IsAddressBookSelected) _ = OpenAddressBookAsync();

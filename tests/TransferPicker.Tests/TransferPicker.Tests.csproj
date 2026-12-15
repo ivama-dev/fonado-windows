@@ -12,4 +12,5 @@
   <Compile Include="$(AppDir)/Compatibility/*.cs"/>
   <Compile Include="$(AppDir)/Telephony/CallHistoryStore.cs;$(AppDir)/Telephony/ContactDirectory.cs;$(AppDir)/Telephony/DialNumber.cs;$(AppDir)/Telephony/TeamPresence.cs;$(AppDir)/Telephony/FavoritesStore.cs;$(AppDir)/Telephony/SipSnapshot.cs;$(AppDir)/Telephony/TransferDirectory.cs"/>
  </ItemGroup>
+  <ItemGroup><Compile Include="$(AppDir)/Telephony/CloudFavorites.cs" Link="CloudFavorites.cs"/></ItemGroup>
 </Project>

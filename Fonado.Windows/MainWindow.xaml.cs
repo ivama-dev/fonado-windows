@@ -27,7 +27,7 @@ public sealed partial class MainWindow : Window
         InitializeNavigation();
         InitializeAddressBook();
         DesktopNavigation.SelectedItem = AccountTab;
-        Closed += (_, _) => { StopPresence(); StopHistorySync(); StopMicrophoneMeter(); StopSpeakerTest(); closed = true; operation?.Cancel(); _ = StopSipAsync(); configuration?.ClearSecrets(); account.Dispose(); };
+        Closed += (_, _) => { StopPresence(); StopFavoriteSync(); StopHistorySync(); StopMicrophoneMeter(); StopSpeakerTest(); closed = true; operation?.Cancel(); _ = StopSipAsync(); configuration?.ClearSecrets(); account.Dispose(); };
 #if FONADO_DESIGN_PREVIEW
         Title = "Fonado · Designvorschau";
         LoginPanel.Visibility = Visibility.Collapsed;
@@ -179,7 +179,7 @@ public sealed partial class MainWindow : Window
         if (quickAccess?.AppWindow.IsVisible == true) quickAccess.SetFeedback(message);
     }
 
-    private async void SendCodeClicked(object sender, RoutedEventArgs e) => await RunAsync(async ct =>
+    private async void SendCodeClicked(object sender, RoutedEventArgs e) => await RunEmailSignInAsync(async ct =>
     {
         var email = ValidEmail();
         challenge = await account.SendCodeAsync(email, ct);
@@ -190,7 +190,7 @@ public sealed partial class MainWindow : Window
         CodePanel.Visibility = Visibility.Visible;
         ShowNotice("Wir haben dir einen Code geschickt. Er gilt zehn Minuten.", InfoBarSeverity.Informational);
     });
-    private async void VerifyClicked(object sender, RoutedEventArgs e) => await RunAsync(async ct =>
+    private async void VerifyClicked(object sender, RoutedEventArgs e) => await RunEmailSignInAsync(async ct =>
     {
         if (challenge.Length == 0 || Code.Text.Length != 6 || !Code.Text.All(c => c is >= '0' and <= '9'))
             throw new AccountException("Bitte gib den sechsstelligen Code aus deiner E-Mail ein.");
@@ -198,7 +198,7 @@ public sealed partial class MainWindow : Window
         else await account.VerifyAsync(challenge, Code.Text, ct);
         await LoadAccountAsync(ct);
     });
-    private async void PasswordClicked(object sender, RoutedEventArgs e) => await RunAsync(async ct =>
+    private async void PasswordClicked(object sender, RoutedEventArgs e) => await RunEmailSignInAsync(async ct =>
     {
         var email = ValidEmail();
         if (Password.Password.Length == 0) throw new AccountException("Bitte gib dein Passwort ein.");
@@ -225,7 +225,7 @@ public sealed partial class MainWindow : Window
         var summary = await account.GetAccountAsync(ct);
         if (RememberDevice.IsChecked == true && !account.Remembered) account.RememberAccessSession(summary);
         accountId = summary.Id;
-        SetAccountPasswordButton.Visibility = summary.PasswordConfigured is not null && summary.PasswordManaged != true ? Visibility.Visible : Visibility.Collapsed;
+        SetAccountPasswordButton.Visibility = summary.AuthMethod != "entra" && summary.PasswordConfigured is not null && summary.PasswordManaged != true ? Visibility.Visible : Visibility.Collapsed;
         PasswordActionLabel.Text = summary.PasswordConfigured == true ? "Passwort ändern" : "Passwort festlegen";
         RememberedStatus.Text = account.CanRenew ? "Du bleibst auf diesem PC angemeldet."
             : account.Remembered ? "Auf diesem PC gespeichert, bis die Sitzung abläuft."
@@ -259,7 +259,7 @@ public sealed partial class MainWindow : Window
         {
             await StopSipAsync(); ct.ThrowIfCancellationRequested();
             microsoftShutdown = ForgetMicrosoftContactsAsync(); await microsoftShutdown;
-            StopPresence(); StopHistorySync(); configuration.ClearSecrets(); configuration = null; activeTenant = "";
+            StopPresence(); StopFavoriteSync(); StopHistorySync(); configuration.ClearSecrets(); configuration = null; activeTenant = "";
             favorites.Clear(); favoriteGroups.Clear(); favoritesStore = null; history.Clear(); historyStore = null; teamSnapshot = null; availability = null;
             RenderFavoriteRows();
             CompanyName.Text = ExtensionLabel.Text = ""; availabilityTimer?.Stop(); RenderHistory(); RenderTeam();
@@ -293,6 +293,9 @@ public sealed partial class MainWindow : Window
         ExtensionLabel.Text = $"Deine Nebenstelle: {membership.Extension}";
         SetupPanel.Visibility = Visibility.Collapsed;
         PhonePanel.Visibility = Visibility.Visible;
+        // Establish the new company for team extensions before rendering personal favorites.
+        activeTenant = membership.Id;
+        teamSnapshot = null;
         LoadFavorites(membership.Id);
         LoadHistory(membership.Id);
         BeginAddressBookScope(membership);
@@ -346,18 +349,19 @@ public sealed partial class MainWindow : Window
             else ShowNotice($"Du bist auf diesem PC abgemeldet. {unconfirmed}", InfoBarSeverity.Informational);
         }
     }
-    private void ResetSession()
+    private void ResetSession(bool cancelCurrent = true)
     {
-        operation?.Cancel();
+        var ended = account.EndedSessionMessage;
+        if (cancelCurrent) operation?.Cancel();
         ResetAddressBookScope();
         StopPresence();
         microsoftShutdown = ForgetMicrosoftContactsAsync();
         _ = StopSipAsync();
         snapshot = new(false, false, false, false, "Nicht verbunden", "");
+        favoritesStore = null;
+        StopFavoriteSync(); StopHistorySync(); activityTimer?.Stop(); availabilityTimer?.Stop(); miniCall?.AppWindow.Hide();
         favorites.Clear(); favoriteGroups.Clear();
         RenderFavoriteRows();
-        favoritesStore = null;
-        StopHistorySync(); activityTimer?.Stop(); availabilityTimer?.Stop(); miniCall?.AppWindow.Hide();
         history.Clear(); historyStore = null; contacts = []; teamSnapshot = null; availability = null;
         windowsContactIds.Clear();
         activeTenant = ""; choosingCompany = false; refreshAccountAfterCall = false; RenderHistory(); RenderContacts();
@@ -389,6 +393,7 @@ public sealed partial class MainWindow : Window
         DesktopNavigation.SelectedItem = AccountTab;
         UpdatePhone(snapshot);
         if (account.SessionClearFailed) ShowNotice(SessionClearWarning, InfoBarSeverity.Warning);
+        else if (cancelCurrent && ended is not null) ShowNotice(ended);
     }
     private void EmailChanged(object sender, TextChangedEventArgs e)
     {

@@ -1,10 +1,11 @@
 using Linphone;
 using Fonado.Windows.Telephony;
 
-if (args.Contains("--calls") || args.Contains("--pull"))
+if (args.Contains("--client") || args.Contains("--calls") || args.Contains("--pull"))
 {
     try
     {
+        if (args.Contains("--client")) await Fonado.Windows.Diagnostics.CallChecks.RunClientAsync();
         if (args.Contains("--pull"))
         {
             await Fonado.Windows.Diagnostics.CallChecks.RunPullAsync(answer: false);
@@ -66,20 +67,7 @@ var worker = new Thread(() =>
         for (var cycle = 1; cycle <= 3; cycle++)
         {
             // Ephemeral configuration: no accounts, credentials, database or listening SIP transports.
-            var config = factory.CreateConfigFromString("""
-                [sip]
-                store_auth_info=0
-                sip_port=0
-                sip_tcp_port=0
-                sip_tls_port=0
-                [storage]
-                uri=null
-                call_logs_db_uri=null
-                [video]
-                enabled=0
-                capture=0
-                display=0
-                """);
+            var config = factory.CreateConfigFromString(SipEngine.ClientConfig);
             var core = factory.CreateCoreWithConfig(config, IntPtr.Zero);
             try
             {
@@ -88,6 +76,7 @@ var worker = new Thread(() =>
                 core.VideoDisplayEnabled = false;
                 core.NetworkReachable = false;
                 core.Start();
+                SipEngine.VerifyClientPorts(core);
                 for (var i = 0; i < 50; i++)
                 {
                     core.Iterate();

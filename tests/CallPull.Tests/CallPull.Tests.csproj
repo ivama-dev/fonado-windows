@@ -14,4 +14,5 @@
     <Compile Include="$(AppDir)/Telephony/SipSnapshot.cs;$(AppDir)/Telephony/SipEngine.Calls.cs;$(AppDir)/Telephony/SipEngine.Audio.cs" />
     <Compile Include="../PhoneData.Tests/TransferChecks.cs;../PhoneData.Tests/SimulatedCalls.cs;../PhoneData.Tests/CallPullChecks.cs" />
   </ItemGroup>
+  <ItemGroup><Compile Include="$(AppDir)/Telephony/CloudFavorites.cs" Link="CloudFavorites.cs"/></ItemGroup>
 </Project>

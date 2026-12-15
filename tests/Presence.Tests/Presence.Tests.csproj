@@ -11,4 +11,5 @@
   <Compile Include="../../Fonado.Windows/Desktop/AddressBookLookupGate.cs" Link="AddressBookLookupGate.cs"/>
  </ItemGroup>
   <ItemGroup><Compile Include="../../Fonado.Windows/Compatibility/*.cs" Link="Compatibility/%(Filename)%(Extension)" /></ItemGroup>
+ <ItemGroup><Compile Include="../../Fonado.Windows/Telephony/CloudFavorites.cs" Link="CloudFavorites.cs"/></ItemGroup>
 </Project>

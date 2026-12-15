@@ -135,12 +135,20 @@ public sealed partial class MainWindow
             directory.CanSearch && directory.SearchVersion == search && directory.PolicyVersion == policy && AddressBookContextIsCurrent(epoch, owner, tenant);
         foreach (var contact in contacts)
         {
-            var phones = contact.Phones.Select((phone, index) => DialNumber.Normalize(phone.Value) is { } number ?
-                new ContactRow($"addressbook:{epoch}:{contact.Id}:{index}", contact.DisplayName, number, phone.DisplayLabel) : null).OfType<ContactRow>().ToArray();
+            var phoneSources = contact.Phones.Select((phone, index) => (phone, index, number: DialNumber.Normalize(phone.Value)))
+                .Where(entry => entry.number is not null)
+                .ToDictionary(entry => new ContactRow($"addressbook:{epoch}:{contact.Id}:{entry.index}", contact.DisplayName, entry.number!, entry.phone.DisplayLabel),
+                    entry => entry.phone);
+            var phones = phoneSources.Keys.ToArray();
             rows.AddRange(phones);
             var card = new AddressBookContactCard(contact, phones);
             card.CallRequested += async row => { if (Current() && IsCurrentAddressBookPhone(row)) await CallNumberAsync(row.Number); };
-            card.FavoriteRequested += (sender, args) => { if (Current()) ContactFavoriteClicked(sender, args); };
+            card.FavoriteRequested += (sender, _) =>
+            {
+                if (Current() && sender is Button { Tag: ContactRow row } && IsCurrentAddressBookPhone(row) &&
+                    phoneSources.TryGetValue(row, out var phone))
+                    AddContactFavorite(TeamPresenceResolver.AddressBookFavorite(contact, phone));
+            };
             card.LinkRequested += async uri =>
             {
                 if (!Current()) return;
@@ -169,7 +177,7 @@ public sealed partial class MainWindow
 
     private void UpdateAddressBookFavoriteButtons()
     {
-        var saved = favorites.Select(f => f.Number).ToHashSet(StringComparer.Ordinal);
+        var saved = FavoriteNumberKeys();
         foreach (var card in addressBookContactCards) card.UpdateFavoriteState(saved,
             favoritesStore is not null && addressBookDirectory?.CanSearch == true && AddressBookContextIsCurrent(addressBookEpoch, addressBookOwner, addressBookTenant));
     }

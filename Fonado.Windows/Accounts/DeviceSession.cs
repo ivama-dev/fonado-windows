@@ -310,7 +310,7 @@ public sealed partial class AccountClient
         }
         catch (Exception ex) when (IsSessionStorageError(ex))
         {
-            // A successful OTP consumes the code. Keep the approved login usable
+            // A successful sign-in consumes the one-time code. Keep the approved login usable
             // for this run and never misreport a failed write as a remembered login.
             remembered = null;
             RememberFailed = true;
@@ -335,6 +335,10 @@ public sealed partial class AccountClient
             await VerifyAsync(challenge, code, ct, remember: true); return;
         }
         if (generation != loginGeneration) throw new OperationCanceledException();
+        AcceptDeviceLogin(result);
+    }
+    private void AcceptDeviceLogin(DeviceSession result)
+    {
         result.Validate(sessionDeviceId);
         if (result.AccessOnly || result.DeviceExpiresAt <= DateTimeOffset.UtcNow.ToUnixTimeSeconds())
             throw new AccountException("Die Geräteanmeldung konnte nicht sicher übernommen werden.");
@@ -380,7 +384,7 @@ public sealed partial class AccountClient
             }
             throw new AccountException("Die erneuerte Sitzung ist bereits abgelaufen. Bitte prüfe die Uhrzeit auf diesem PC.");
         }
-        catch (AccountException ex) when (ex.SessionExpired && generation == loginGeneration) { SignOut(); throw; }
+        catch (AccountException ex) when (ex.SessionExpired && generation == loginGeneration) { EndSession(ex); throw; }
         finally { renewal.Release(); }
     }
     public async Task SetPasswordAsync(string password, CancellationToken ct) => _ = await RequestAsync<AccountSummary>("account/password/set", new { password }, ct);

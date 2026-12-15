@@ -52,6 +52,19 @@ var team = new TeamSnapshot { TenantId = "company", SelfUserId = "self", Members
     new() { Id = "alex", Name = "Alex Beispiel", Number = "101" }, new() { Id = "mara", Name = "Mara Beispiel", Number = "102" }] };
 var internalFavorite = new Favorite("team:company:alex", "Alex", "101");
 Check(TeamPresenceResolver.FavoriteMember(internalFavorite, team, "company", "self")?.Id == "alex", "Scoped favorite missing");
+Check(TeamPresenceResolver.IsCurrentFavorite(internalFavorite, team, "company", "self") &&
+    !TeamPresenceResolver.IsCurrentFavorite(internalFavorite, team, "other", "self") &&
+    !TeamPresenceResolver.IsCurrentFavorite(internalFavorite with { Number = "103" }, team, "company", "self") &&
+    !TeamPresenceResolver.IsCurrentFavorite(internalFavorite, null, "company", "self"), "A team favorite cannot dial another extension by accident");
+var odooFavorite = TeamPresenceResolver.AddressBookFavorite(new AddressBookContact { Id = "123", Name = "Alex", Company = "Firma" },
+    new AddressBookPhone { Value = "+43 (0) 664 123-45" });
+Check(odooFavorite.Id == "ldap:123:+43 (0) 664 123-45" && odooFavorite.Number == "+4366412345" &&
+    odooFavorite.OriginalNumber == "+43 (0) 664 123-45" && odooFavorite.Role == "Firma" &&
+    TeamPresenceResolver.IsCurrentFavorite(odooFavorite, null, "company", "self") &&
+    TeamPresenceResolver.FavoriteKey(odooFavorite.Number) == TeamPresenceResolver.FavoriteKey("0664 12345") &&
+    TeamPresenceResolver.FavoriteKey(odooFavorite.Number) == TeamPresenceResolver.FavoriteKey("0043 664 12345"),
+    "Apple Odoo ID, formatted numbers and equivalent favorite stars");
+Console.WriteLine("PASS: Apple Odoo favorite identity, Austrian phone formats, company and extension checks.");
 Check(TeamPresenceResolver.FavoriteMember(internalFavorite with { Id = "team:foreign:alex" }, team, "company", "self") is null, "Foreign favorite correlates by extension");
 Check(TeamPresenceResolver.FavoriteMember(internalFavorite with { Id = "local" }, team, "company", "self")?.Id == "alex", "Legacy exact internal favorite missing");
 Check(TeamPresenceResolver.FavoriteMember(internalFavorite with { Id = "local", Number = "+43101" }, team, "company", "self") is null, "Number suffix matched");

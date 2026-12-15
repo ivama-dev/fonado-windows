@@ -2,37 +2,43 @@
 
 Native Windows softphone built with C#, WinUI 3 and a **Fonado source build of liblinphone SDK 5.5.39**. The client uses liblinphone exclusively; its provisioning request declares `sip_engine: "liblinphone"`. All call controls use actual SDK callbacks.
 
-## Download and release status
+## Fonado 0.2.2 for Windows
+
+Windows x64 · MSIX **0.2.2.0**. Sign in with a linked Microsoft 365 account or use your existing Fonado login. Your [favorites and groups](FAVORITE-GROUPS.md) sync automatically between Windows and iPhone when both apps use the same Fonado account. Changes made offline sync when you reconnect. See the [release notes](RELEASE-NOTES.md) for details.
+
+Use **Mit Microsoft anmelden** for a linked work account. If necessary, first link the account under **Microsoft 365** in the Fonado customer portal. A firm requiring Microsoft sign-in can direct an explicit email login to the default browser. Outlook contact access is separate. A suspended login shows a local explanation and never launches a retry loop.
+
+To build and test in a clean Windows staging directory, follow [0.2.2 build instructions](BUILD-0.2.2.md). The script produces a local, unsigned Store candidate. It never uploads or submits it.
+
+## Store links and previous release
 
 Install Fonado for Windows from the [Microsoft Store](https://apps.microsoft.com/detail/9NSPVSR5GX14). Find the mobile and desktop clients on the [Fonado apps page](https://fonado.ai/apps/).
 
-**Fonado 0.2.1 / MSIX 0.2.1.0** adds keyboard dialing from the tray, mobile call pickup, team search for transfers and resizable lists. See the [release notes](RELEASE-NOTES.md) for details. Store distribution is subject to Microsoft certification.
+**Fonado 0.2.1 / MSIX 0.2.1.0** added keyboard dialing from the tray, mobile call pickup, team search for transfers and resizable lists.
 
 ## Features
 
-- In the tray, type a name, select a specific number with ↑ or ↓ and press Enter to call. You can also click a result. Enter on a typed phone number still dials it directly.
-- Team extensions, favorites, Windows and connected Outlook contacts are searched locally. Name queries of at least two characters also use the active company's enabled address book (including Odoo).
+- In the tray, type a name, select a specific number with ↑ or ↓ and press Enter to call. Direct dial strings are handled locally.
+- Search results include team extensions, favorites, Windows and connected Outlook contacts. Name searches of at least two characters also use the active company's enabled address book (including Odoo).
 
-- Fonado email-code/password sign-in, optional Windows-protected remembered login and company/extension provisioning.
+- Fonado sign-in by email code, password or a linked Microsoft work account, optional DPAPI-protected remembered login and company/extension provisioning.
 - Dialpad, incoming/outgoing SRTP audio, mute, hold/resume and direct/consultative transfer.
-- Account/company-scoped favorites with personal groups, drag reordering and keyboard-accessible move actions; synchronized call history with All/Missed filters and shared single-call/list deletion.
+- Personal favorites and ordered groups synchronized across Windows and iOS, with offline edits and keyboard-accessible move actions. Team extensions are verified against the active company. Includes synchronized call history with All/Missed filters and shared single-call/list deletion.
 - Windows contacts, read-only personal Outlook/Microsoft 365 mailbox contacts, an internal team directory and the company Odoo/LDAP address book in the sidebar directly below **Kontakte**. Existing, outgoing and missed calls can display unique directory names while retaining their original callback number and identity.
 - Shared PBX telephone presence in team/internal favorites, scoped counterpart names and a 15-second Unknown fallback.
 - Shared incoming-call device profiles: quick switch, dynamic Standard, create/edit/delete and per-user/company synchronization.
 - Audio device selection, measured microphone levels, local hearing/speaker tests and a compact call window.
 - Configurable minimize-to-tray, native status badges/quick actions, taskbar overlays, hide-on-close, network/resume registration refresh and one app instance.
-- Windows sign-in startup and background startup, both enabled by default, with explicit opt-outs under **Konto → Windows-Start**. Manual launches open the main window.
+- Windows sign-in startup and background startup, both enabled by default, with explicit opt-outs under **Konto → Fenster & Infobereich**. Manual launches open the main window.
 - A compact main-window default that fits the current screen, remembered manual resizing/maximized state and a compact dialpad on shorter displays.
 
 This repository contains the Windows application, tests, assets and build scripts. The Fonado backend and Apple/Android clients are separate projects. Using Fonado services requires an active Fonado account, an assigned extension and company permissions. Publishing the client does not grant access to those services.
 
-## Remembered sign-in
+## Microsoft sign-in
 
-For a renewable device session, select **Auf diesem PC angemeldet bleiben** before confirming the email code. Accounts that only return an access token, including managed password logins, stay signed in until the service expires that session. Closing the window or quitting the app preserves a remembered sign-in. **Abmelden** removes it.
+Link the work account in the Fonado customer portal under **Microsoft 365** before choosing **Mit Microsoft anmelden**. The system browser returns a one-time code to the running app on a temporary IPv4 loopback port. Fonado exchanges it with the original verifier for a regular Fonado session. **Auf diesem PC angemeldet bleiben** enables the same protected device session used for email-code sign-in. Cancel in the app if you close the browser before completing the flow. The listener also closes after five minutes.
 
-The client saves the session in the current user's local Windows Credential Manager and keeps a random reference in `session.windows`. If Windows does not permit a new vault entry, the client can save a current-user DPAPI file. Both paths verify a new write before replacing the previous state. Passwords and provisioned SIP configuration are never included. If Windows cannot unlock the existing record after two short retries, confirm the account once in Fonado to create a fresh record. No other user's storage is searched.
-
-Existing `session.protected` records are read until the first successful replacement. Older builds cannot erase the new file by clearing their own session. Sign-out replaces the new record with a fixed signed-out marker so an obsolete login can never become active again. Updates compare the last observed record under an exclusive file lock to prevent stale refreshes and sign-outs in another installation from overwriting a later login.
+This sign-in does not grant Outlook contact access. [Outlook contacts](MICROSOFT-CONTACTS.md) use a separate connection.
 
 ## Build
 
@@ -51,8 +57,6 @@ Managed dependencies are pinned in `Fonado.Windows/packages.lock.json`. The sepa
 
 For a synthetic UI preview, build Debug with `-p:FonadoDesignPreview=true`. The preview is visibly labeled, uses isolated test storage and creates no real account, SIP registration or call. Release builds cannot enable it.
 
-For an interactive persistence test, place an empty `qa/session-restart-preview` file next to the Debug preview executable under its `qa` folder. Launch the preview twice under the same Windows account. The first run verifies storage of a synthetic device grant, the second checks restoration and signs the test account out. Remove the flag after the test.
-
 ## Tests
 
 ```powershell
@@ -62,7 +66,7 @@ For an interactive persistence test, place an empty `qa/session-restart-preview`
 
 The tests use synthetic identities, responses and audio. Desktop/Microsoft contact storage checks need a normal Windows user context for DPAPI; `./Test.ps1 -SkipDpapi` explicitly skips those checks in a restricted command sandbox. [Native SDK diagnostics](diagnostics/LinphoneProbe/README.md) additionally cover local SRTP call/transfer scenarios.
 
-See [background mode and shell status](DESKTOP-BACKGROUND.md), [favorite groups and local storage](FAVORITE-GROUPS.md), [device profiles](DEVICE-PROFILES.md), [audio](AUDIO-INTEGRATION.md), [desktop behavior](DESKTOP-UI-2026-10-05.md), [Outlook contacts](MICROSOFT-CONTACTS.md), [telephone presence](TEAM-PRESENCE.md) and [call history](CALL-HISTORY.md). Hardware hotplug, sleep/network recovery, high DPI/accessibility, resource budgets and signed MSIX acceptance remain release checks.
+See [background mode and shell status](DESKTOP-BACKGROUND.md), [favorite groups and synchronization](FAVORITE-GROUPS.md), [device profiles](DEVICE-PROFILES.md), [audio](AUDIO-INTEGRATION.md), [desktop behavior](DESKTOP-UI-2026-10-05.md), [Outlook contacts](MICROSOFT-CONTACTS.md), [telephone presence](TEAM-PRESENCE.md) and [call history](CALL-HISTORY.md). Hardware hotplug, sleep/network recovery, high DPI/accessibility, resource budgets and signed MSIX acceptance remain release checks.
 
 ## License and releases
 

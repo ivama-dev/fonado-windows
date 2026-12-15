@@ -31,7 +31,7 @@ public sealed partial class AddressBookContactCard : UserControl
 
     public void UpdateFavoriteState(IReadOnlySet<string> saved, bool writable)
     {
-        foreach (var item in phoneItems) item.UpdateFavoriteState(saved.Contains(item.Contact.Number), writable);
+        foreach (var item in phoneItems) item.UpdateFavoriteState(saved.Contains(TeamPresenceResolver.FavoriteKey(item.Contact.Number)), writable);
     }
 
     public async Task LoadPictureAsync(string? value, Func<bool> current, CancellationToken ct)

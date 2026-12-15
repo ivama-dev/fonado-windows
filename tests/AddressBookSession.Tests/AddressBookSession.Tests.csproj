@@ -5,4 +5,5 @@
     <Compile Include="../../Fonado.Windows/Telephony/CallHistoryStore.cs" Link="CallHistoryStore.cs" />
     <Compile Include="../../Fonado.Windows/Compatibility/*.cs" Link="Compatibility/%(Filename)%(Extension)" />
   </ItemGroup>
+  <ItemGroup><Compile Include="../../Fonado.Windows/Telephony/CloudFavorites.cs" Link="CloudFavorites.cs"/></ItemGroup>
 </Project>

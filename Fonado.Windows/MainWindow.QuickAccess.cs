@@ -108,6 +108,7 @@ public sealed partial class MainWindow
         UpdateQuickAccess();
         quickAccess.SetActivity(durationText, activityLevels);
         quickAccess.Show(tray?.GetIconArea(), AppWindow.Id);
+        _ = SyncFavoritesAsync();
         _ = RefreshQuickTeamAsync();
         _ = RefreshQuickProfilesAsync();
     }

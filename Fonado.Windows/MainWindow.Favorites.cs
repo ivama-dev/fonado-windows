@@ -24,15 +24,21 @@ public sealed partial class MainWindow
 
     private void LoadFavorites(string tenantId)
     {
+        StopFavoriteSync();
         favorites.Clear(); favoriteGroups.Clear(); favoritesStore = null;
         try
         {
             var store = new FavoritesStore(ExistingInstallation.DataDirectory, accountId, tenantId);
-            var library = store.LoadLibrary();
-            foreach (var favorite in library.Favorites) favorites.Add(favorite);
-            favoriteGroups.AddRange(library.Groups); favoritesStore = store;
+            favoritesStore = store;
+            if (!previewMode) StartFavoriteSync(store, tenantId);
+            else
+            {
+                var library = store.LoadLibrary();
+                foreach (var favorite in library.Favorites) favorites.Add(favorite);
+                favoriteGroups.AddRange(library.Groups);
+            }
         }
-        catch { ShowNotice("Favoriten konnten nicht geladen werden. Die gespeicherte Datei bleibt unverändert."); }
+        catch { StopFavoriteSync(); favoritesStore = null; ShowNotice("Favoriten konnten nicht geladen werden. Die gespeicherte Datei bleibt unverändert."); }
         RenderFavoriteRows(); UpdateContactFavorites();
     }
 
@@ -42,34 +48,47 @@ public sealed partial class MainWindow
         try
         {
             if (favoritesStore is null) throw new InvalidOperationException();
+            if (cloudFavorites is { } cache)
+            {
+                if (cache.State.Owner != accountId || presentedFavorites is null) return false;
+                var next = FavoriteCloudBridge.ToCloud(library, accountId, activeTenant);
+                if (!cache.State.Library.Same(presentedFavorites))
+                    next = next.Merge(cache.State.Library, presentedFavorites);
+                if (!next.Same(cache.State.Library)) cache.Save(cache.State.Edit(next));
+                ApplyCloudFavorites(); FavoriteSyncStatus.Text = "Lokal gespeichert · automatischer Abgleich ausstehend";
+                _ = SyncFavoritesAsync(afterEdit: true); return true;
+            }
             favoritesStore.SaveLibrary(library);
             favorites.Clear(); foreach (var favorite in library.Favorites) favorites.Add(favorite);
             favoriteGroups.Clear(); favoriteGroups.AddRange(library.Groups);
             RenderFavoriteRows(); UpdateContactFavorites(); RefreshPeerDisplay();
             return true;
         }
+        catch (InvalidDataException) { ShowNotice("Bitte prüfe die Eingaben. Das Konto unterstützt bis zu 500 Favoriten, 50 Gruppen und 60 kB insgesamt."); return false; }
         catch { ShowNotice("Favoriten konnten nicht gespeichert werden. Deine bisherige Liste bleibt erhalten."); return false; }
     }
 
     private ComboBox FavoriteGroupPicker(string? selected)
     {
         var picker = new ComboBox { Header = "Gruppe", HorizontalAlignment = HorizontalAlignment.Stretch };
-        picker.Items.Add(new ComboBoxItem { Content = "Ohne Gruppe", Tag = "" });
-        foreach (var group in favoriteGroups) picker.Items.Add(new ComboBoxItem { Content = group.Name, Tag = group.Id });
-        picker.SelectedIndex = selected is null ? 0 : favoriteGroups.FindIndex(g => g.Id == selected) + 1;
+        picker.Items.Add(new ComboBoxItem { Content = "Allgemein", Tag = "" });
+        foreach (var group in favoriteGroups.Where(g => g.Id != CloudFavoriteLibrary.GeneralId)) picker.Items.Add(new ComboBoxItem { Content = group.Name, Tag = group.Id });
+        picker.SelectedItem = picker.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == (selected ?? ""));
         return picker;
     }
     private static string? PickedGroup(ComboBox picker) => picker.SelectedItem is ComboBoxItem { Tag: string id } && id.Length > 0 ? id : null;
 
     private async Task EditFavoriteAsync(Favorite? existing)
     {
-        if (modalOpen || audioDialogOpen || favoritesStore is null) return;
+        if (modalOpen || audioDialogOpen || favoritesStore is null ||
+            (existing is not null && !favorites.Contains(existing))) return;
         var store = favoritesStore;
         modalOpen = true;
         try
         {
-            var name = new TextBox { Header = "Name", MaxLength = 160, Text = existing?.Name ?? "" };
-            var number = new TextBox { Header = "Rufnummer", MaxLength = 64, Text = existing?.Number ?? Number.Text.Trim() };
+            var name = new TextBox { Header = "Name", MaxLength = 256, Text = existing?.Name ?? "" };
+            var number = new TextBox { Header = "Rufnummer", MaxLength = 128, Text = existing?.Number ?? Number.Text.Trim() };
+            string? EditedNumber() => existing is not null && number.Text == existing.Number ? existing.Number : DialNumber.Normalize(number.Text);
             var group = FavoriteGroupPicker(existing?.GroupId);
             var error = new TextBlock { TextWrapping = TextWrapping.Wrap };
             var form = new StackPanel { Spacing = 12, MinWidth = 280 };
@@ -78,14 +97,16 @@ public sealed partial class MainWindow
                 Title = existing is null ? "Favorit hinzufügen" : "Favorit bearbeiten", Content = form, PrimaryButtonText = "Speichern", CloseButtonText = "Abbrechen" };
             dialog.PrimaryButtonClick += (_, args) =>
             {
-                if (string.IsNullOrWhiteSpace(name.Text) || DialNumber.Normalize(number.Text) is null)
+                if (string.IsNullOrWhiteSpace(name.Text) || EditedNumber() is null)
                 { args.Cancel = true; error.Text = "Bitte gib einen Namen und eine gültige Rufnummer ein."; }
             };
             if (await dialog.ShowAsync() == ContentDialogResult.Primary && ReferenceEquals(store, favoritesStore) &&
-                DialNumber.Normalize(number.Text) is { } normalized)
+                EditedNumber() is { } normalized)
             {
-                var id = existing is not null && existing.Number == normalized ? existing.Id : Guid.NewGuid().ToString();
-                var value = new Favorite(id, name.Text.Trim(), normalized, PickedGroup(group));
+                var value = existing is not null && existing.Number == normalized
+                    ? existing with { Name = name.Text.Trim(), GroupId = PickedGroup(group) }
+                    : new Favorite(existing is not null && !existing.Id.StartsWith("team:", StringComparison.Ordinal)
+                        ? existing.Id : Guid.NewGuid().ToString(), name.Text.Trim(), normalized, PickedGroup(group), existing?.Role ?? "");
                 SaveFavorites(existing is null ? favorites.Append(value) : favorites.Select(f => f.Id == existing.Id ? value : f));
             }
         }
@@ -93,29 +114,36 @@ public sealed partial class MainWindow
     }
     private async void AddFavoriteClicked(object sender, RoutedEventArgs e) => await EditFavoriteAsync(null);
     private async void EditFavoriteClicked(object sender, RoutedEventArgs e) { if (((MenuFlyoutItem)sender).Tag is Favorite f) await EditFavoriteAsync(f); }
-    private void RemoveFavoriteClicked(object sender, RoutedEventArgs e) { if (((MenuFlyoutItem)sender).Tag is Favorite f) SaveFavorites(favorites.Where(item => item.Id != f.Id)); }
+    private void RemoveFavoriteClicked(object sender, RoutedEventArgs e) { if (((MenuFlyoutItem)sender).Tag is Favorite f && favorites.Contains(f)) SaveFavorites(favorites.Where(item => item.Id != f.Id)); }
     private async void FavoriteClicked(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is not FavoriteListItem { Favorite: var favorite } || snapshot.InCall || Environment.TickCount64 < favoriteClickBlockedUntil) return;
+        if (!favorites.Contains(favorite)) return;
+        if (!FavoriteInCurrentDirectory(favorite))
+        {
+            ShowNotice("Diese Nebenstelle ist im Team der aktuellen Firma nicht bestätigt. Bitte prüfe den Eintrag unter „Team“.", InfoBarSeverity.Informational);
+            return;
+        }
         await CallNumberAsync(favorite.Number);
     }
 
     private async void AddFavoriteGroupClicked(object sender, RoutedEventArgs e) => await EditFavoriteGroupAsync(null);
     private async Task EditFavoriteGroupAsync(FavoriteGroup? existing)
     {
-        if (modalOpen || audioDialogOpen || favoritesStore is null) return;
+        if (modalOpen || audioDialogOpen || favoritesStore is null || existing?.Id == CloudFavoriteLibrary.GeneralId ||
+            (existing is not null && !favoriteGroups.Contains(existing))) return;
         var store = favoritesStore; modalOpen = true;
         try
         {
-            var name = new TextBox { Header = "Gruppenname", MaxLength = 60, Text = existing?.Name ?? "", MinWidth = 280 };
+            var name = new TextBox { Header = "Gruppenname", MaxLength = 80, Text = existing?.Name ?? "", MinWidth = 280 };
             var error = new TextBlock { TextWrapping = TextWrapping.Wrap };
             var form = new StackPanel { Spacing = 12 }; form.Children.Add(name); form.Children.Add(error);
             var dialog = new ContentDialog { XamlRoot = ((FrameworkElement)Content).XamlRoot, RequestedTheme = ElementTheme.Light,
                 Title = existing is null ? "Gruppe anlegen" : "Gruppe umbenennen", Content = form, PrimaryButtonText = "Speichern", CloseButtonText = "Abbrechen" };
             dialog.PrimaryButtonClick += (_, args) =>
             {
-                if (!FavoriteGroups.ValidName(name.Text) || favoriteGroups.Any(g => g.Id != existing?.Id && string.Equals(g.Name.Trim(), name.Text.Trim(), StringComparison.OrdinalIgnoreCase)))
-                { args.Cancel = true; error.Text = "Bitte wähle einen eindeutigen Namen mit 1 bis 60 Zeichen."; }
+                if (!FavoriteGroups.ValidName(name.Text) || favoriteGroups.Any(g => g.Id != existing?.Id && string.Equals(g.Name.Trim().Normalize(), name.Text.Trim().Normalize(), StringComparison.OrdinalIgnoreCase)))
+                { args.Cancel = true; error.Text = "Bitte wähle einen eindeutigen Namen mit 1 bis 80 Zeichen."; }
                 else if (existing is null && favoriteGroups.Count >= 50)
                 { args.Cancel = true; error.Text = "Du kannst bis zu 50 Gruppen anlegen."; }
             };
@@ -127,12 +155,13 @@ public sealed partial class MainWindow
 
     private async Task DeleteFavoriteGroupAsync(FavoriteGroup group)
     {
-        if (modalOpen || audioDialogOpen || favoritesStore is null) return;
+        if (modalOpen || audioDialogOpen || favoritesStore is null || !favoriteGroups.Contains(group) ||
+            group.Id == CloudFavoriteLibrary.GeneralId) return;
         var store = favoritesStore; modalOpen = true;
         try
         {
             var dialog = new ContentDialog { XamlRoot = ((FrameworkElement)Content).XamlRoot, RequestedTheme = ElementTheme.Light,
-                Title = "Gruppe entfernen?", Content = $"„{group.Name}“ wird entfernt. Die enthaltenen Favoriten bleiben unter „Ohne Gruppe“ erhalten.",
+                Title = "Gruppe entfernen?", Content = $"„{group.Name}“ wird entfernt. Die enthaltenen Favoriten bleiben unter „Allgemein“ erhalten.",
                 PrimaryButtonText = "Gruppe entfernen", CloseButtonText = "Abbrechen", DefaultButton = ContentDialogButton.Close };
             if (await dialog.ShowAsync() == ContentDialogResult.Primary && ReferenceEquals(store, favoritesStore))
                 SaveFavoriteLibrary(FavoriteGroups.Delete(FavoriteLibrarySnapshot(), group.Id));
@@ -143,6 +172,7 @@ public sealed partial class MainWindow
     private void FavoriteGroupMoreClicked(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: FavoriteGroupSection { Id: { } id } } button || favoriteGroups.FirstOrDefault(g => g.Id == id) is not { } group) return;
+        if (id == CloudFavoriteLibrary.GeneralId) return;
         var menu = new MenuFlyout();
         var rename = new MenuFlyoutItem { Text = "Umbenennen", Icon = new SymbolIcon(Symbol.Edit) };
         rename.Click += async (_, _) => await EditFavoriteGroupAsync(group);
@@ -178,7 +208,7 @@ public sealed partial class MainWindow
     }
     private async void MoveFavoriteClicked(object sender, RoutedEventArgs e)
     {
-        if (sender is not MenuFlyoutItem { Tag: Favorite favorite } || modalOpen || audioDialogOpen || favoritesStore is null) return;
+        if (sender is not MenuFlyoutItem { Tag: Favorite favorite } || !favorites.Contains(favorite) || modalOpen || audioDialogOpen || favoritesStore is null) return;
         var store = favoritesStore; modalOpen = true;
         try
         {
@@ -268,7 +298,7 @@ public sealed partial class MainWindow
         }
         if (elements.FirstOrDefault(el => el.Tag is FavoriteGroupSection) is not { Tag: FavoriteGroupSection section } target) return null;
         var marker = target as Border ?? (target as StackPanel)?.Children.OfType<Border>().FirstOrDefault();
-        return (section.Id, null, marker, true);
+        return (section.Id == CloudFavoriteLibrary.GeneralId ? null : section.Id, null, marker, true);
     }
     private void FavoriteThumbDelta(object sender, DragDeltaEventArgs args)
     {

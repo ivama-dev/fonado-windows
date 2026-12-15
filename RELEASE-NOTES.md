@@ -1,17 +1,31 @@
-# Fonado Windows 0.2.1
+# Fonado Windows 0.2.2
+
+15 December 2026 · Application version **0.2.2** · MSIX **0.2.2.0** · Windows x64. Package identity, publisher, the independent Linphone build and Outlook permissions remain unchanged.
+
+- Use the same Fonado account on Windows and iPhone to sync personal favorites, groups and their order. Windows imports existing favorites once per company and keeps the original files. The Favorites page shows whether an update is pending. Changes saved offline sync when the connection returns.
+- Windows checks the current company's team directory before dialing a saved internal extension. Odoo favorites use the same identifiers as on iOS.
+
+- Fonado initiates the SIP/TLS connection and receives incoming calls on the registered connection. This removes a redundant listening port that could trigger a Windows Firewall prompt after package updates. The app leaves firewall rules, media negotiation and the Microsoft sign-in callback unchanged.
+
+- **Mit Microsoft anmelden** opens the default browser for a linked work account. The application exchanges a single-use code using a proof key. Only the Fonado session is retained when the user chooses to remember this PC.
+- An explicit email attempt receiving HTTP 403 with `entra_required` switches to Microsoft once. Cancellation, missing links and a denied second attempt return control to the user. Background refresh never starts an interactive login.
+- An explicit suspension response explains the restriction. Account-level revocation ends the affected session. A company-specific denial leaves the other memberships signed in. Network failures preserve device credentials and the saved request ID for rotation recovery.
+- Includes the existing local transfer search, selected extension and presence updates, direct and consultation transfer checks, and mobile call pickup changes.
+
+All 14 Windows test suites passed, including the shared iOS merge cases, simulated Microsoft sign-in, a loopback browser callback and DPAPI storage tests. The desktop app displayed the confirmed account favorites. The x64 Store package passed local verification. Packaged launch, live call transfer, mobile call pickup and production Microsoft sign-in still require device testing. See [Windows build and checks](BUILD-0.2.2.md).
+
+## Previous Fonado Windows 0.2.1
 
 The tray search shows separate destinations for extensions, mobile and work numbers. Type a name, use the arrow keys to select a result and press Enter to call. A click also dials the displayed number. Direct dial strings are handled locally.
 
-The active company's address book, including Odoo when configured, contributes results alongside team members, favorites, Windows and connected Outlook contacts. Name searches wait for a short typing pause. Dismissing the tray clears results. Superseded responses cannot change the call target.
+The active company's address book, including Odoo when configured, contributes results alongside team members, favorites, Windows and connected Outlook contacts. Dismissing the tray clears results. Superseded responses cannot change the call target.
 
 - Pick up an eligible mobile call on Windows and use the Windows headset.
 - Find team members by name or extension when transferring a call.
 - Lists expand with the window. Compact navigation leaves more room for names at high zoom.
 - The account page shows the current version and links to changes. Remembered sign-in and sign-out handling have been improved.
 
-This x64 version keeps the existing Microsoft Store identity and the pinned Fonado build of liblinphone 5.5.39. Microsoft controls Store availability after certification.
-
-# Fonado Windows 0.2.0
+## Previous Fonado Windows 0.2.0
 
 Adds the centrally configured company address book in the sidebar directly below **Kontakte**, using the existing Fonado account, active company and `/v1/cloud/addressbook/status`, `/search` and `/lookup` API. Contact cards support available names, company, photo, phone numbers, email and address, with direct call, favorites and the backend-provided **In Odoo öffnen** link.
 

@@ -14,17 +14,17 @@ Verified before packaging:
 - Start-Dev.ps1 -Restore -BuildOnly: PASS after replacing an unsupported Symbol enum value with a native FontIcon glyph.
 - Published App.xaml, BrandResources.xaml, fonts and existing icon assets are unchanged.
 - Linphone 5.5.39 source-built x64 cache: all 49 runtime/resource files and 2,426 notices verified.
-- Native Windows app restored its existing systemIQ / extension 500 session and registered successfully.
+- Native Windows app restored its existing test session and registered successfully.
 - Existing incoming, missed and outgoing history rows displayed names alongside unchanged original numbers.
 - An existing call's details showed the same name, original number, timestamp and duration.
-- The systemIQ address-book search returned 14 contacts for systemIQ; photo, name/company, address, email, phone and Odoo action were visible.
-- An outgoing test to the user-authorized extension 100 reached the SIP ringing state and was ended without an answered conversation.
-- Existing team view loaded three members and live telephone status.
+- The address-book search returned results for the test company; photo, name/company, address, email, phone and Odoo action were visible.
+- An outgoing test to an authorized test extension reached the SIP ringing state and was ended without an answered conversation.
+- Existing team view loaded members and live telephone status.
 
 Open physical/device acceptance:
-- A callback from a real history row: extension 100 was not present in the server-synchronized list after the test; collector status was pending. No unrelated contact was called.
-- Switching between two real companies: the logged-in account exposed only systemIQ.
-- A real incoming Odoo-identified call and two-way audio on this exact build, since the user's second device is unattended.
+- A callback from a real history row: the test extension was not present in the server-synchronized list after the test; collector status was pending. No unrelated contact was called.
+- Switching between two real companies: the logged-in account exposed only one company.
+- A real incoming Odoo-identified call and two-way audio on this exact build. The second device was unattended.
 - Fresh signed-MSIX installation/upgrade, WACK and actual high-DPI/device/network-recovery acceptance.
 - Outlook and Windows-contact behavior is covered by automated checks; no new personal mailbox connection or OS contact permission was requested.
 
