@@ -1,4 +1,5 @@
 using Fonado.Windows.Accounts;
+using System.Globalization;
 
 namespace Fonado.Windows.Telephony;
 
@@ -46,6 +47,47 @@ public sealed class TeamPresenceState(string tenant, string user, TimeProvider? 
 public sealed record PhonePresenceDisplay(string Text, string Detail, string Color)
 {
     public static readonly PhonePresenceDisplay Unknown = new("Telefonstatus unbekannt", "", "#777386");
+}
+
+// A standalone phone has its own PBX registration, independent of anyone's call state.
+public sealed record TeamDeviceRow(string Name, string Extension, PhonePresenceDisplay Status)
+{
+    private static readonly PhonePresenceDisplay Unknown = new("Status unbekannt", "", "#777386");
+    // Bound a missed or stalled 15-second refresh to the PBX registration window.
+    internal static TimeSpan Lifetime(double? observedAt, DateTimeOffset now)
+    {
+        var age = observedAt is { } stamp ? now.ToUnixTimeMilliseconds() / 1000d - stamp : 0;
+        return age is >= -5 and < 20 ? TimeSpan.FromSeconds(20 - Math.Max(0, age)) : TimeSpan.Zero;
+    }
+
+    private static PhonePresenceDisplay Registration(StandaloneDevice device, bool fresh)
+    {
+        if (device.Enabled == false) return new("Deaktiviert", "", "#777386");
+        if (!fresh || device.Enabled != true || device.RegistrationCurrent == false) return Unknown;
+        bool? registered = device.Registered ?? (device.TechnicalStatus switch
+        {
+            "registered" => true, "unregistered" => false, _ => (bool?)null
+        });
+        return registered switch
+        {
+            true => new("Erreichbar", "", "#16813D"),
+            false => new("Nicht erreichbar", "", "#C42B1C"),
+            _ => Unknown
+        };
+    }
+
+    public static TeamDeviceRow[] Rows(AvailabilitySnapshot? snapshot, string tenant, string user, string query, bool fresh)
+    {
+        if (snapshot is null || snapshot.TenantId != tenant || snapshot.UserId != user || snapshot.SelfUserId != user ||
+            string.IsNullOrEmpty(tenant) || string.IsNullOrEmpty(user)) return [];
+        var terms = query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        const CompareOptions options = CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace;
+        return snapshot.StandaloneDevices.Select(d => new TeamDeviceRow(d.Name,
+                TeamMember.IsExtension(d.Number) ? $"DW {d.Number}" : "Keine DW", Registration(d, fresh)))
+            .Where(d => terms.All(word => CultureInfo.CurrentCulture.CompareInfo.IndexOf(d.Name, word, options) >= 0 ||
+                d.Extension.Contains(word, StringComparison.OrdinalIgnoreCase)))
+            .OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
+    }
 }
 
 public static class TeamPresenceResolver

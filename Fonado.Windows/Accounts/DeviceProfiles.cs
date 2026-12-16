@@ -78,6 +78,7 @@ public sealed class DeviceProfileChanges
         SchemaVersion = current.SchemaVersion, TenantId = current.TenantId, UserId = current.UserId, SelfUserId = current.SelfUserId,
         Revision = current.Revision, ProfilesAvailable = current.ProfilesAvailable, DeviceProfilesVersion = current.DeviceProfilesVersion,
         PersonalDevices = current.PersonalDevices, CallTeams = current.CallTeams, Schedules = current.Schedules, Company = current.Company, Effective = current.Effective,
+        StandaloneDevices = current.StandaloneDevices, ObservedAt = current.ObservedAt,
         Settings = new() { Presence = current.Settings.Presence, WorkMode = current.Settings.WorkMode, ModeDevices = current.Settings.ModeDevices,
             ScheduleId = current.Settings.ScheduleId, ActiveProfileId = ActiveProfileId, DeviceProfiles = DeviceProfiles ?? current.Settings.Profiles }
     };

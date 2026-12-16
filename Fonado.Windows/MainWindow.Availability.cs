@@ -9,7 +9,7 @@ public sealed partial class MainWindow
     private async void AvailabilityClicked(object sender, RoutedEventArgs e)
     {
         if (modalOpen || audioDialogOpen || operation is not null || previewMode) return;
-        await RunAsync(async ct => availability = await account.GetAvailabilityAsync(activeTenant, accountId, ct));
+        await RunAsync(async ct => UpdateAvailability(await ReadAvailabilityAsync(activeTenant, accountId, ct)));
         if (availability is not { } current || !account.SignedIn) return;
         modalOpen = true;
         try
@@ -54,7 +54,8 @@ public sealed partial class MainWindow
                         {
                             var latestTeam = current.CallTeams.Single(t => t.Id == team.Id);
                             await account.PauseTeamAsync(current, latestTeam, until, CancellationToken.None);
-                            current = await account.GetAvailabilityAsync(activeTenant, accountId, CancellationToken.None); availability = current;
+                            current = await ReadAvailabilityAsync(activeTenant, accountId, CancellationToken.None);
+                            UpdateAvailability(current);
                             teamReason.Text = current.CallTeams.Single(t => t.Id == team.Id).Members.Single(m => m.TargetType == "user" && m.TargetId == current.SelfUserId).Effective.ReasonText;
                             feedback.Text = "Rufteam aktualisiert.";
                         }
@@ -78,7 +79,7 @@ public sealed partial class MainWindow
                     var state = statusOptions[status.SelectedIndex].Key;
                     object? presence = automatic.IsChecked == true ? null : new { state, description = description.Text.Trim(), valid_until = until };
                     await account.SaveAvailabilityAsync(current, new { presence, override_schedule_until = automatic.IsChecked != true && state == "available" ? until : null }, CancellationToken.None);
-                    await ApplyAvailabilityAsync(await account.GetAvailabilityAsync(activeTenant, accountId, CancellationToken.None));
+                    await ApplyAvailabilityAsync(await ReadAvailabilityAsync(activeTenant, accountId, CancellationToken.None));
                 }
                 catch (AccountException ex) { args.Cancel = true; feedback.Text = ex.Message; }
                 catch { args.Cancel = true; feedback.Text = "Die Einstellungen konnten nicht gespeichert werden. Bitte erneut laden."; }

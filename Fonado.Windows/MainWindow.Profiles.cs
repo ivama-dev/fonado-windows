@@ -33,7 +33,7 @@ public sealed partial class MainWindow
     {
         if (!ProfileContextCurrent(context)) throw new OperationCanceledException();
         if (previewMode && availability is { } fixture) return fixture;
-        var next = await account.GetAvailabilityAsync(context.Tenant, context.User, context.Lifetime?.Token ?? CancellationToken.None);
+        var next = await ReadAvailabilityAsync(context.Tenant, context.User, context.Lifetime?.Token ?? CancellationToken.None);
         if (!ProfileContextCurrent(context)) throw new OperationCanceledException();
         await ApplyAvailabilityAsync(next);
         if (!ProfileContextCurrent(context)) throw new OperationCanceledException();

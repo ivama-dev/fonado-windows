@@ -46,6 +46,17 @@ public sealed class TeamListItem(TeamMember member) : INotifyPropertyChanged
 
     public override string ToString() => $"{Name} · {Detail} · {Phone.Text} {Phone.Detail}";
 }
+public sealed class TeamDeviceListItem
+{
+    public TeamDeviceRow Device { get; }
+    public PhonePresenceIndicator Status { get; } = new();
+    public TeamDeviceListItem(TeamDeviceRow device)
+    {
+        Device = device;
+        Status.Update(device.Status);
+    }
+    public override string ToString() => $"{Device.Name} · {Device.Extension} · {Status.Text}";
+}
 public sealed class FavoriteListItem(Favorite favorite)
 {
     public Favorite Favorite { get; } = favorite;

@@ -17,9 +17,20 @@ public sealed class TeamMember
     [JsonIgnore] public string Initials => string.Concat(Name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(p => p[0])).ToUpperInvariant();
     [JsonIgnore] public string Detail => $"{Number ?? "Keine Nebenstelle"} · {Email}";
     [JsonIgnore] public string AvailabilityLabel => Availability?.Label ?? "";
-    [JsonIgnore] public bool Callable => Number is { Length: >= 2 and <= 6 } && Number[0] != '0' && Number.All(char.IsAsciiDigit);
+    [JsonIgnore] public bool Callable => IsExtension(Number);
+    internal static bool IsExtension(string? number) => number is { Length: >= 2 and <= 6 } && number[0] != '0' && number.All(char.IsAsciiDigit);
     public bool Matches(string query) => query.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(word =>
         new[] { Name, Email, Number ?? "" }.Any(field => CultureInfo.CurrentCulture.CompareInfo.IndexOf(field, word, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0));
+}
+public sealed class StandaloneDevice
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    [JsonPropertyName("extension")] public string? Number { get; set; }
+    public bool? Enabled { get; set; }
+    public bool? Registered { get; set; }
+    public bool? RegistrationCurrent { get; set; }
+    public string? TechnicalStatus { get; set; }
 }
 public sealed partial class PersonalDevice
 {
@@ -77,12 +88,25 @@ public sealed partial class AvailabilitySnapshot
     public EffectiveAvailability Effective { get; set; } = new();
     public CallTeam[] CallTeams { get; set; } = [];
     public PersonalDevice[] PersonalDevices { get; set; } = [];
+    public StandaloneDevice[] StandaloneDevices { get; set; } = [];
+    public double? ObservedAt { get; set; }
     public AvailabilitySchedule[] Schedules { get; set; } = [];
     public AvailabilityCompany Company { get; set; } = new();
+    internal bool CanReplace(AvailabilitySnapshot? previous, string tenant, string user)
+    {
+        if (TenantId != tenant || UserId != user || SelfUserId != user) return false;
+        // Revisions belong to one user within one company. Registrations can change without a profile edit.
+        if (previous is null || previous.TenantId != tenant || previous.UserId != user || previous.SelfUserId != user) return true;
+        if (Revision != previous.Revision) return Revision > previous.Revision;
+        return ObservedAt is null || previous.ObservedAt is null || ObservedAt >= previous.ObservedAt;
+    }
     public AvailabilitySnapshot Validate(string tenant, string user)
     {
         if (SchemaVersion != 1 || TenantId != tenant || UserId != user || SelfUserId != user || Revision < 0 ||
             Settings is null || Effective is null || Company is null || CallTeams is null || PersonalDevices is null || Schedules is null ||
+            StandaloneDevices is null || StandaloneDevices.Length > 200 ||
+            StandaloneDevices.Any(d => d is null || string.IsNullOrWhiteSpace(d.Id) || string.IsNullOrWhiteSpace(d.Name)) ||
+            StandaloneDevices.Select(d => d.Id).Distinct(StringComparer.Ordinal).Count() != StandaloneDevices.Length ||
             Settings.ModeDevices is null || Settings.ModeDevices.Any(p => p.Value is null) ||
             CallTeams.Any(t => t is null || string.IsNullOrEmpty(t.Id) || t.Members is null || t.Members.Any(m => m is null || m.Revision < 0)) ||
             PersonalDevices.Any(d => d is null || string.IsNullOrEmpty(d.Id) || string.IsNullOrEmpty(d.Name)) || Schedules.Any(s => s is null || string.IsNullOrEmpty(s.Id)))

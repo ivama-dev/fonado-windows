@@ -1,5 +1,13 @@
 # Shared telephone presence
 
+## Standalone phones in Team
+
+Version 0.2.4 displays **Endgeräte** from the active company's authenticated `cloud/availability/read` response. The app searches `standalone_devices` by name and extension. Each entry shows its internal extension or **Keine DW** plus the current registration label. **Deaktiviert** takes precedence. An enabled device needs current registration data to show **Erreichbar** or **Nicht erreichbar**. If the optional `registered` flag is absent, only the explicit technical states `registered` and `unregistered` can establish either result.
+
+The existing 15-second availability refresh updates these rows independently of colleagues' call states. An unsuccessful refresh, a false `registration_current` flag or expiry of the 20-second observation window switches the label to **Status unbekannt**. Personal device profiles exclude these shared phones. Company and account changes clear the list before accepting the next company's data.
+
+## Team members
+
 Windows implements the PBX-authoritative Windows presence contract dated 2026-10-08. Its four source checksums were verified before implementation. The live Web server's `call_presence.py` was inspected read-only on 2026-10-09 and confirms schema 1 and a 15-second maximum lifetime.
 
 The authenticated client posts only `{ "tenant_id": "selected-company" }` to `/v1/cloud/team/presence`. It validates schema, company, signed-in user, unique participant IDs, peer references, direction and timestamps. It does not infer colleagues' calls from the Windows SIP engine and uploads no address book.

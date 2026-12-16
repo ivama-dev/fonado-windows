@@ -14,6 +14,48 @@ static void Invalid(Action work, string message)
     throw new Exception(message);
 }
 var time = new TestClock();
+var devices = JsonSerializer.Deserialize<AvailabilitySnapshot>("""
+    {"schema_version":1,"tenant_id":"company","user_id":"self","self_user_id":"self","revision":0,
+     "observed_at":1791467696,"standalone_devices":[
+        {"id":"desk","name":"Empfang","extension":"220","enabled":true,"registered":true,"registration_current":true},
+        {"id":"room","name":"Büro","extension":"221","enabled":true,"registered":false,"technical_status":"unknown"},
+        {"id":"off","name":"Lager","extension":"222","enabled":false,"registered":true,"registration_current":false},
+        {"id":"old","name":"Archiv","enabled":true,"technical_status":"unknown"},
+        {"id":"unknown","name":"Flur","extension":"223","enabled":true,"registered":false,"registration_current":false}],
+     "personal_devices":[{"id":"pc","name":"PC","user_id":"self"}]}
+    """, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower })!.Validate("company", "self");
+TeamDeviceRow[] Devices(string query, bool fresh = true) => TeamDeviceRow.Rows(devices, "company", "self", query, fresh);
+Check(Devices("").Length == 5 && Devices("PC").Length == 0, "Personal devices mixed into standalone phones");
+Check(Devices("  empf\tDW 220 ").Single() is { Name: "Empfang", Extension: "DW 220", Status.Text: "Erreichbar" },
+    "Missing extension, registration or combined team search");
+Check(Devices("buro").Single().Status.Text == "Nicht erreichbar", "Explicit false lost to legacy technical status");
+Check(Devices("222").Single().Status.Text == "Deaktiviert", "Disabled phone reported online");
+Check(Devices("Archiv").Single() is { Extension: "Keine DW", Status.Text: "Status unbekannt" }, "Unknown state or extension guessed");
+Check(Devices("Flur").Single().Status.Text == "Status unbekannt", "Stale negative registration reported as offline");
+Check(Devices("220", false).Single().Status.Text == "Status unbekannt" && Devices("221", false).Single().Status.Text == "Status unbekannt",
+    "Failed refresh kept a previous online/offline status");
+Check(TeamDeviceRow.Rows(devices, "other", "self", "", true).Length == 0 &&
+      TeamDeviceRow.Rows(devices, "company", "other", "", true).Length == 0 &&
+      TeamDeviceRow.Rows(null, "company", "self", "", true).Length == 0, "Device leaked outside the active team");
+var desk = devices.StandaloneDevices[0];
+desk.RegistrationCurrent = false;
+Check(Devices("Empfang").Single().Status.Text == "Status unbekannt", "Stale registration shown as online");
+desk.RegistrationCurrent = null;
+desk.Registered = null;
+desk.TechnicalStatus = "registered";
+Check(Devices("Empfang").Single().Status.Text == "Erreichbar", "Older registration status missing");
+desk.TechnicalStatus = "unregistered";
+Check(Devices("Empfang").Single().Status.Text == "Nicht erreichbar", "Older offline status missing");
+desk.Number = "+431234";
+desk.TechnicalStatus = "push_reachable";
+Check(Devices("Empfang").Single() is { Extension: "Keine DW", Status.Text: "Status unbekannt" },
+    "Public number or personal push signal treated as a standalone extension/registration");
+Check(TeamDeviceRow.Lifetime(devices.ObservedAt, time.GetUtcNow()) == TimeSpan.FromSeconds(20) &&
+      TeamDeviceRow.Lifetime(devices.ObservedAt, time.GetUtcNow().AddSeconds(19)) == TimeSpan.FromSeconds(1) &&
+      TeamDeviceRow.Lifetime(devices.ObservedAt, time.GetUtcNow().AddSeconds(20)) == TimeSpan.Zero,
+    "Device status survives a slow or stalled refresh");
+Console.WriteLine("PASS: standalone phones, internal extension, registration freshness, legacy fallback, team search and company isolation.");
+
 PresenceSnapshot Snapshot(double offset = 0) => new() {
     SchemaVersion = 1, TenantId = "company", SelfUserId = "self", CollectorAvailable = true,
     ObservedAt = time.GetUtcNow().ToUnixTimeSeconds() + offset, ExpiresAt = time.GetUtcNow().ToUnixTimeSeconds() + offset + 15,

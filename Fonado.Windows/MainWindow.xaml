@@ -409,7 +409,7 @@
           <TextBlock x:Name="TeamSubtitle" Text="Internes Firmenadressbuch" Foreground="{ThemeResource FonadoMuted}"/>
           <StackPanel x:Name="TeamHeaderActions" Orientation="Horizontal" Spacing="8"><Button Content="Aktualisieren" Click="RefreshTeamClicked"/><Button Content="Anrufprofile &amp; Rufteams" Click="ManageProfilesClicked"/></StackPanel>
           <Button x:Name="PreviewPresenceButton" Content="Statusbeispiele anzeigen" Click="PreviewPresenceClicked" Visibility="Collapsed" HorizontalAlignment="Left"/>
-          <TextBox x:Name="TeamSearch" PlaceholderText="Name, E-Mail oder Nebenstelle suchen" TextChanged="TeamSearchChanged" AutomationProperties.Name="Team durchsuchen"/>
+          <TextBox x:Name="TeamSearch" PlaceholderText="Name, E-Mail, Gerät oder Durchwahl suchen" TextChanged="TeamSearchChanged" AutomationProperties.Name="Team durchsuchen"/>
           <TextBlock x:Name="TeamMessage" Text="Lade dein Firmenverzeichnis." TextWrapping="Wrap" Foreground="{ThemeResource FonadoMuted}"/>
          </StackPanel>
          <ListView x:Name="TeamList" Grid.Row="1" SelectionMode="Single" SelectionChanged="TeamSelected"
@@ -436,6 +436,28 @@
             <StackPanel x:Name="TeamDetailActions" Orientation="Horizontal" Spacing="8"><Button x:Name="TeamCallButton" Content="Anrufen" Click="CallTeamClicked" Style="{ThemeResource AccentButtonStyle}"/><Button x:Name="TeamFavoriteButton" Content="Als Favorit" Click="FavoriteTeamClicked"/><Button x:Name="RenameSelfButton" Content="Name ändern" Click="RenameSelfClicked" Visibility="Collapsed"/></StackPanel>
            </StackPanel>
           </Border>
+          <StackPanel x:Name="TeamDevicesPanel" Visibility="Collapsed" Spacing="8">
+           <TextBlock Text="Endgeräte" FontSize="18" FontWeight="SemiBold"/>
+           <ListView x:Name="TeamDevices" SelectionMode="None" MaxHeight="160" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Endgeräte">
+            <ListView.ItemTemplate><DataTemplate>
+             <Grid Padding="4,10" ColumnSpacing="12">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+              <Border Width="38" Height="38" CornerRadius="19" Background="{ThemeResource FonadoTint}">
+               <SymbolIcon Symbol="Phone" Foreground="{ThemeResource FonadoAccent}"/>
+              </Border>
+              <StackPanel Grid.Column="1" Spacing="4">
+               <TextBlock Text="{Binding Device.Name}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+               <Grid ColumnSpacing="7">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding Device.Extension}" Foreground="{ThemeResource FonadoMuted}" VerticalAlignment="Center"/>
+                <Ellipse Grid.Column="1" Width="7" Height="7" Fill="{Binding Status.Brush}" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="2" Text="{Binding Status.Text}" Foreground="{Binding Status.Brush}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+               </Grid>
+              </StackPanel>
+             </Grid>
+            </DataTemplate></ListView.ItemTemplate>
+           </ListView>
+          </StackPanel>
          </StackPanel>
         </Grid>
         <StackPanel x:Name="CallPanel" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Stretch" Spacing="16" MaxWidth="380">

@@ -13,6 +13,7 @@ public sealed partial class MainWindow
         StopTeamPictures();
         if (rows is { Length: > 0 }) teamPictures = new();
         TeamList.ItemsSource = rows;
+        RenderTeamDevices();
     }
 
     private void StopTeamPictures()

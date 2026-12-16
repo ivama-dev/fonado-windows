@@ -13,9 +13,12 @@ $expectedIdentity = $sourceManifest.Package.Identity
 $sourceApplication = $sourceManifest.Package.Applications.Application
 $sourceProject = [xml](Get-Content -LiteralPath (Join-Path $PSScriptRoot 'Fonado.Windows\Fonado.Windows.csproj') -Raw)
 $sourceVersion = $sourceProject.SelectSingleNode('/Project/PropertyGroup/Version').InnerText
+$desktopManifest = [xml](Get-Content -LiteralPath (Join-Path $PSScriptRoot 'Fonado.Windows\app.manifest') -Raw)
 if ($expectedIdentity.Name -ne 'Fonoo.fonoo' -or $expectedIdentity.Publisher -ne 'CN=650F94F0-5748-40C0-A4DB-FE00BDA46215' -or
     $sourceApplication.Id -ne 'App') { throw 'The registered Fonado Store identity must be preserved.' }
-if (([Version]$expectedIdentity.Version).ToString(3) -ne ([Version]$sourceVersion).ToString(3)) { throw 'Application and MSIX versions do not agree.' }
+if ($expectedIdentity.Version -ne "$sourceVersion.0" -or $desktopManifest.assembly.assemblyIdentity.version -ne $expectedIdentity.Version) {
+    throw 'Application, desktop manifest and MSIX versions do not agree.'
+}
 $crtPin = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'store-frameworks.json') -Raw | ConvertFrom-Json
 & (Join-Path $PSScriptRoot 'Restore-StoreDependencies.ps1') -VerifyOnly
 Add-Type -AssemblyName System.IO.Compression

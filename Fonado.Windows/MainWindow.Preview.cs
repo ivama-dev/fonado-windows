@@ -39,6 +39,8 @@ public sealed partial class MainWindow
         accountId = "preview-user"; activeTenant = "preview-company";
         availability = new AvailabilitySnapshot { SchemaVersion = 1, TenantId = activeTenant, UserId = accountId, SelfUserId = accountId, Revision = 1,
             ProfilesAvailable = true, DeviceProfilesVersion = 1,
+            StandaloneDevices = [new() { Id = "preview-desk", Name = "Empfang", Number = "220", Enabled = true, Registered = true },
+                new() { Id = "preview-room", Name = "Besprechungsraum", Number = "221", Enabled = true, Registered = false }],
             PersonalDevices = [new() { Id = "preview-pc", Name = "Windows-PC", UserId = accountId, Enabled = true },
                 new() { Id = "preview-iphone", Name = "iPhone", UserId = accountId, Enabled = true },
                 new() { Id = "preview-mac", Name = "MacBook", UserId = accountId, Enabled = false }],

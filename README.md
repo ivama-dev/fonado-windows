@@ -2,13 +2,13 @@
 
 Native Windows softphone built with C#, WinUI 3 and a **Fonado source build of liblinphone SDK 5.5.39**. The client uses liblinphone exclusively; its provisioning request declares `sip_engine: "liblinphone"`. All call controls use actual SDK callbacks.
 
-## Fonado 0.2.2 for Windows
+## Fonado 0.2.4 for Windows
 
-Windows x64 · MSIX **0.2.2.0**. Sign in with a linked Microsoft 365 account or use your existing Fonado login. Your [favorites and groups](FAVORITE-GROUPS.md) sync automatically between Windows and iPhone when both apps use the same Fonado account. Changes made offline sync when you reconnect. See the [release notes](RELEASE-NOTES.md) for details.
+Windows x64 · MSIX **0.2.4.0**. **Team → Endgeräte** shows internal extensions and registration status for standalone phones. Search by name or extension. Sign in with a linked Microsoft 365 account or use your existing Fonado login. Your [favorites and groups](FAVORITE-GROUPS.md) sync automatically between Windows and iPhone when both apps use the same Fonado account. Changes made offline sync when you reconnect. See the [release notes](RELEASE-NOTES.md) for details.
 
 Use **Mit Microsoft anmelden** for a linked work account. If necessary, first link the account under **Microsoft 365** in the Fonado customer portal. A firm requiring Microsoft sign-in can direct an explicit email login to the default browser. Outlook contact access is separate. A suspended login shows a local explanation and never launches a retry loop.
 
-To build and test in a clean Windows staging directory, follow [0.2.2 build instructions](BUILD-0.2.2.md). The script produces a local, unsigned Store candidate. It never uploads or submits it.
+To build and test in a clean Windows staging directory, follow [0.2.4 build instructions](BUILD-0.2.4.md). The script produces a local, unsigned Store candidate. It never uploads or submits it.
 
 ## Store links and previous release
 

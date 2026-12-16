@@ -21,6 +21,7 @@ public sealed partial class MainWindow
     private TeamSnapshot? teamSnapshot;
     private AvailabilitySnapshot? availability;
     private DispatcherQueueTimer? availabilityTimer;
+    private DispatcherQueueTimer? deviceStatusExpiry;
     private bool availabilityPolling;
     private bool modalOpen { get; set { field = value; RenderCallPull(); } }
 
@@ -34,10 +35,14 @@ public sealed partial class MainWindow
         Closed += (_, _) =>
         {
             StopTeamPictures();
+            deviceStatusExpiry?.Stop();
             if (windowsContactCapability is not null) windowsContactCapability.AccessChanged -= WindowsContactAccessChanged;
         };
         historyTimer = DispatcherQueue.CreateTimer(); historyTimer.Interval = TimeSpan.FromSeconds(15);
         historyTimer.Tick += async (_, _) => await SyncHistoryAsync();
+        deviceStatusExpiry = DispatcherQueue.CreateTimer();
+        deviceStatusExpiry.IsRepeating = false;
+        deviceStatusExpiry.Tick += (_, _) => ExpireDeviceStatus();
         availabilityTimer = DispatcherQueue.CreateTimer(); availabilityTimer.Interval = TimeSpan.FromSeconds(15);
         availabilityTimer.Tick += async (_, _) =>
         {
@@ -46,7 +51,7 @@ public sealed partial class MainWindow
             var tenant = activeTenant; var user = accountId; var lifetime = historyLifetime;
             try
             {
-                var next = await account.GetAvailabilityAsync(tenant, user, lifetime?.Token ?? CancellationToken.None);
+                var next = await ReadAvailabilityAsync(tenant, user, lifetime?.Token ?? CancellationToken.None);
                 if (closed || tenant != activeTenant || user != accountId || !ReferenceEquals(lifetime, historyLifetime)) return;
                 await ApplyAvailabilityAsync(next);
             }
@@ -273,17 +278,48 @@ public sealed partial class MainWindow
         catch { if (CurrentDirectoryScope(state) && tenant == activeTenant && user == accountId) TeamMessage.Text = "Team konnte nicht geladen werden. Bitte erneut aktualisieren."; throw; }
         try
         {
-            var next = await account.GetAvailabilityAsync(tenant, user, ct); ct.ThrowIfCancellationRequested();
+            var next = await ReadAvailabilityAsync(tenant, user, ct); ct.ThrowIfCancellationRequested();
             if (!CurrentDirectoryScope(state) || tenant != activeTenant || user != accountId) return;
             await ApplyAvailabilityAsync(next);
         }
         catch (AccountException ex) when (!ex.SessionExpired) { ShowNotice("Das Team ist geladen; die Verfügbarkeit konnte noch nicht aktualisiert werden.", InfoBarSeverity.Informational); }
     }
+    private async Task<AvailabilitySnapshot> ReadAvailabilityAsync(string tenant, string user, CancellationToken ct)
+    {
+        var previous = availability;
+        try { return await account.GetAvailabilityAsync(tenant, user, ct); }
+        catch
+        {
+            // A failed refresh must not keep showing a green dot or invalidate a newer reply.
+            if (!closed && tenant == activeTenant && user == accountId && ReferenceEquals(previous, availability)) ExpireDeviceStatus();
+            throw;
+        }
+    }
+    private void ExpireDeviceStatus()
+    {
+        deviceStatusExpiry?.Stop();
+        RenderTeamDevices();
+    }
+    private bool UpdateAvailability(AvailabilitySnapshot next)
+    {
+        if (!next.CanReplace(availability, activeTenant, accountId)) return false;
+        if (!ReferenceEquals(next, availability) && deviceStatusExpiry is { } expiry)
+        {
+            expiry.Stop();
+            var lifetime = TeamDeviceRow.Lifetime(next.ObservedAt, DateTimeOffset.UtcNow);
+            if (next.StandaloneDevices.Length > 0 && lifetime > TimeSpan.Zero)
+            {
+                expiry.Interval = lifetime;
+                expiry.Start();
+            }
+        }
+        availability = next;
+        RenderTeamDevices();
+        return true;
+    }
     private async Task ApplyAvailabilityAsync(AvailabilitySnapshot next)
     {
-        if (next.TenantId != activeTenant || next.UserId != accountId || next.SelfUserId != accountId ||
-            availability is { } previous && previous.Revision > next.Revision) return;
-        availability = next;
+        if (!UpdateAvailability(next)) return;
         RenderProfileButton();
         if (next.TenantId == activeTenant && next.UserId == accountId && engine is { } current)
         {
@@ -300,6 +336,17 @@ public sealed partial class MainWindow
         SetTeamRows(rows); TeamMessage.Text = rows.Length == 0 ? "Keine passenden Teammitglieder." : $"{rows.Length} Personen · wähle eine Person für Details";
         TeamDetailPanel.Visibility = Visibility.Collapsed;
         RenderPresence();
+    }
+    private void RenderTeamDevices()
+    {
+        if (TeamDevices is null) return;
+        var rows = TeamDeviceRow.Rows(teamSnapshot is null ? null : availability, activeTenant, accountId,
+            TeamSearch.Text, previewMode || deviceStatusExpiry?.IsRunning == true);
+        TeamDevicesPanel.Visibility = rows.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        TeamMessage.Visibility = rows.Length > 0 && TeamList.ItemsSource is TeamListItem[] { Length: 0 }
+            ? Visibility.Collapsed : Visibility.Visible;
+        if (TeamDevices.ItemsSource is TeamDeviceListItem[] current && current.Select(item => item.Device).SequenceEqual(rows)) return;
+        TeamDevices.ItemsSource = rows.Select(device => new TeamDeviceListItem(device)).ToArray();
     }
     private void TeamSelected(object sender, SelectionChangedEventArgs e)
     {

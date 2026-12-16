@@ -7,23 +7,25 @@ param(
     [string]$OutputDirectory = ''
 )
 $ErrorActionPreference = 'Stop'
-if (-not $IsWindows -or -not [Environment]::Is64BitProcess) { throw 'Use 64-bit PowerShell 7 on Windows.' }
+if (-not $IsWindows -or [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture -ne 'X64') {
+    throw 'Use x64 PowerShell 7 on Windows.'
+}
 $archive = (Resolve-Path -LiteralPath $NativeSdkArchivePath).ProviderPath
 if ($VCLibsPath) { $VCLibsPath = (Resolve-Path -LiteralPath $VCLibsPath).ProviderPath }
 $notices = (Resolve-Path -LiteralPath $NativeNoticesDirectory).ProviderPath
 if (-not (Test-Path -LiteralPath $archive -PathType Leaf) -or -not (Test-Path -LiteralPath $notices -PathType Container)) {
     throw 'Supply the pinned runtime ZIP and the extracted source-specific Notices directory.'
 }
-$version = '0.2.2.0'
+$version = '0.2.4.0'
 $manifest = [xml](Get-Content -LiteralPath (Join-Path $PSScriptRoot 'Fonado.Windows\Package.appxmanifest') -Raw)
 $desktop = [xml](Get-Content -LiteralPath (Join-Path $PSScriptRoot 'Fonado.Windows\app.manifest') -Raw)
 $project = [xml](Get-Content -LiteralPath (Join-Path $PSScriptRoot 'Fonado.Windows\Fonado.Windows.csproj') -Raw)
 if ($manifest.Package.Identity.Version -ne $version -or $desktop.assembly.assemblyIdentity.version -ne $version -or
-    $project.SelectSingleNode('/Project/PropertyGroup/Version').InnerText -ne '0.2.2') {
-    throw 'Expected application version 0.2.2 and package version 0.2.2.0.'
+    $project.SelectSingleNode('/Project/PropertyGroup/Version').InnerText -ne '0.2.4') {
+    throw 'Expected application version 0.2.4 and package version 0.2.4.0.'
 }
 if (-not $OutputDirectory) {
-    $OutputDirectory = Join-Path (Split-Path -Parent $PSScriptRoot) 'Builds\windows\Store-0.2.2'
+    $OutputDirectory = Join-Path (Split-Path -Parent $PSScriptRoot) 'Builds\windows\Store-0.2.4'
 }
 $output = [System.IO.Path]::GetFullPath($OutputDirectory, (Get-Location).Path)
 if ((Test-Path -LiteralPath $output) -and (Get-ChildItem -LiteralPath $output -Force | Select-Object -First 1)) {
@@ -35,7 +37,7 @@ if ((Test-Path -LiteralPath $output) -and (Get-ChildItem -LiteralPath $output -F
 # Use a private, fresh sibling of the source tree when TEMP is too deep.
 $stageRoot = [System.IO.Path]::GetFullPath([System.IO.Path]::GetTempPath())
 if ($stageRoot.Length -gt 70) { $stageRoot = Split-Path -Parent $PSScriptRoot }
-$stageName = 'fw022-' + [guid]::NewGuid().ToString('N').Substring(0,12)
+$stageName = 'fw024-' + [guid]::NewGuid().ToString('N').Substring(0,12)
 $stage = Join-Path $stageRoot $stageName
 New-Item -ItemType Directory -Path $stage -ErrorAction Stop | Out-Null
 try {
@@ -54,13 +56,19 @@ try {
     }
     Push-Location -LiteralPath $stage
     try {
-        & ./Test.ps1
+        & ./Test.ps1 -Configuration Release
         if ($VCLibsPath) { & ./Restore-StoreDependencies.ps1 -VCLibsPath $VCLibsPath }
         & ./Build-StoreBeta.ps1 -Restore -NativeSdkArchivePath $archive -NativeNoticesDirectory $notices -OutputDirectory $output
         $candidate = Join-Path $output "packages\Fonado.Windows_${version}_x64.msixupload"
         $hash = (Get-FileHash -LiteralPath $candidate -Algorithm SHA256).Hash
+        $check = Get-Content -LiteralPath (Join-Path $output 'package-check.json') -Raw | ConvertFrom-Json
+        if ($check.status -ne 'local_package_checks_passed' -or $check.version -ne $version -or
+            $check.architecture -ne 'x64' -or $check.uploadSha256 -ne $hash) {
+            throw 'The verified package report does not match the final x64 upload file.'
+        }
         "$hash  $([System.IO.Path]::GetFileName($candidate))" | Set-Content -LiteralPath "$candidate.sha256" -Encoding ascii
         Write-Output "Validated unsigned candidate $candidate"
+        Write-Output "SHA-256 $hash"
     } finally { Pop-Location }
 } finally {
     # Only the randomly generated build directory belongs to this invocation.

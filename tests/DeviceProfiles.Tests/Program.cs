@@ -12,10 +12,25 @@ void Check(bool value, string message) { if (!value) throw new Exception(message
 void Reject(Action action) { try { action(); } catch (AccountException) { return; } throw new Exception("Invalid profile accepted"); }
 void RejectJson(Action action) { try { action(); } catch (JsonException) { return; } throw new Exception("Malformed availability JSON accepted"); }
 var current = Decode(fixture);
+Check(current.StandaloneDevices.Length == 0, "Legacy response should not invent standalone phones");
+current.StandaloneDevices = [new() { Id = "desk", Name = "Empfang", Number = "220", Enabled = true, Registered = true }];
+current.ObservedAt = 1791467696;
+Reject(() => DeviceProfileChanges.Upsert(current, new() { Id = "bad", Name = "Desk", DeviceIds = ["desk"] }, true));
 // An untouched user's availability has revision 0; its first write must compare-and-swap from 0.
 var initialFixture = fixture.Replace("\"revision\":7", "\"revision\":0");
 var initial = Decode(initialFixture);
 Check(initial.Revision == 0, "Initial availability revision 0 must be readable");
+var older = Decode(fixture);
+older.ObservedAt = current.ObservedAt - 1;
+Check(!older.CanReplace(current, "alpha", "owner") && current.CanReplace(older, "alpha", "owner") &&
+    !initial.CanReplace(current, "alpha", "owner"), "Older registration or profile replaced a newer one");
+older.TenantId = "beta";
+Check(initial.CanReplace(older, "alpha", "owner") && !older.CanReplace(initial, "alpha", "owner"),
+    "Company switch retained an old registration or blocked the new company");
+older.TenantId = "alpha"; older.UserId = older.SelfUserId = "other";
+Check(initial.CanReplace(older, "alpha", "owner") && !older.CanReplace(initial, "alpha", "owner"),
+    "Account switch retained old devices or blocked the new account");
+Console.WriteLine("PASS: standalone status refresh with unchanged profile revision, stale replies and company/account switches.");
 Reject(() => Decode(fixture.Replace("\"revision\":7", "\"revision\":-1")));
 RejectJson(() => Decode(fixture.Replace("\"revision\":7,", "")));
 RejectJson(() => Decode(fixture.Replace("\"revision\":7", "\"revision\":null")));
@@ -71,11 +86,15 @@ using var account = new AccountClient(handler);
 await account.PasswordAsync("owner@example.invalid", "test-only", CancellationToken.None);
 var next = await account.SaveDeviceProfilesAsync(current, empty, CancellationToken.None);
 Check(next.Revision == 8 && next.Settings.Profiles.Length == 3, "Save must reread confirmed server state");
+Check(next.StandaloneDevices.Single() is { Name: "Empfang", Number: "220", Registered: true } && next.ObservedAt == current.ObservedAt,
+    "Device profile edits lost the standalone phone or its observation time");
 using (var request = JsonDocument.Parse(handler.LastWrite!))
 {
     var root = request.RootElement; var changes = root.GetProperty("changes");
     Check(root.GetProperty("tenant_id").GetString() == "alpha" && root.GetProperty("expected_revision").GetInt32() == 7, "Scoped optimistic revision required");
     Check(!changes.TryGetProperty("work_mode", out _) && !changes.TryGetProperty("presence", out _), "Profile writes must preserve status and legacy work modes");
+    Check(!changes.TryGetProperty("standalone_devices", out _) && !changes.TryGetProperty("observed_at", out _),
+        "Read-only standalone phones sent to profile update");
     Check(changes.GetProperty("device_profiles")[0].GetProperty("device_ids").ValueKind == JsonValueKind.Null, "Write preserves dynamic Standard");
 }
 handler.Conflict = true; var writes = handler.Writes;

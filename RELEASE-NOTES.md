@@ -1,4 +1,14 @@
-# Fonado Windows 0.2.2
+# Fonado Windows 0.2.4
+
+Local source candidate, 16 December 2026. Application version **0.2.4**, MSIX **0.2.4.0**, x64. The existing Store identity, publisher, permissions and native SDK remain unchanged.
+
+- **Team → Endgeräte** shows the name, internal extension and registration status of each standalone phone. A text label accompanies the status color. Search by name or extension.
+- A failed refresh or expired registration report shows **Status unbekannt**. Disabled phones retain the **Deaktiviert** label. Personal devices stay with their account and call profiles.
+- Availability updates apply to the active account and company. Switching companies accepts the new company's own profile revision.
+
+The [Windows build instructions](BUILD-0.2.4.md) cover the Release tests, unsigned Store package and local verification. Installation, device acceptance and Store certification are pending.
+
+## Previous Fonado Windows 0.2.2
 
 15 December 2026 · Application version **0.2.2** · MSIX **0.2.2.0** · Windows x64. Package identity, publisher, the independent Linphone build and Outlook permissions remain unchanged.
 
@@ -12,7 +22,7 @@
 - An explicit suspension response explains the restriction. Account-level revocation ends the affected session. A company-specific denial leaves the other memberships signed in. Network failures preserve device credentials and the saved request ID for rotation recovery.
 - Includes the existing local transfer search, selected extension and presence updates, direct and consultation transfer checks, and mobile call pickup changes.
 
-All 14 Windows test suites passed, including the shared iOS merge cases, simulated Microsoft sign-in, a loopback browser callback and DPAPI storage tests. The desktop app displayed the confirmed account favorites. The x64 Store package passed local verification. Packaged launch, live call transfer, mobile call pickup and production Microsoft sign-in still require device testing. See [Windows build and checks](BUILD-0.2.2.md).
+All 14 Windows test suites passed, including the shared iOS merge cases, simulated Microsoft sign-in, a loopback browser callback and DPAPI storage tests. The desktop app displayed the confirmed account favorites. The x64 Store package passed local verification. Packaged launch, live call transfer, mobile call pickup and production Microsoft sign-in still require device testing.
 
 ## Previous Fonado Windows 0.2.1
 
