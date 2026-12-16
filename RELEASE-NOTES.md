@@ -1,12 +1,18 @@
 # Fonado Windows 0.2.4
 
-Local source candidate, 16 December 2026. Application version **0.2.4**, MSIX **0.2.4.0**, x64. The existing Store identity, publisher, permissions and native SDK remain unchanged.
+16 December 2026 · Application version **0.2.4** · MSIX **0.2.4.0** · Windows x64. The existing Store identity, publisher, permissions and native SDK remain unchanged.
 
 - **Team → Endgeräte** shows the name, internal extension and registration status of each standalone phone. A text label accompanies the status color. Search by name or extension.
 - A failed refresh or expired registration report shows **Status unbekannt**. Disabled phones retain the **Deaktiviert** label. Personal devices stay with their account and call profiles.
 - Availability updates apply to the active account and company. Switching companies accepts the new company's own profile revision.
 
-The [Windows build instructions](BUILD-0.2.4.md) cover the Release tests, unsigned Store package and local verification. Installation, device acceptance and Store certification are pending.
+The [source and unit checks](https://github.com/ivama-dev/fonado-windows/actions/runs/49835465237) and [Windows build](https://github.com/ivama-dev/fonado-windows/actions/runs/49835465590) passed on [`827bd5e`](https://github.com/ivama-dev/fonado-windows/commit/827bd5e7a0f1e7c9b479c91a2337d24c500fe010), the commit tagged [`v0.2.4`](https://github.com/ivama-dev/fonado-windows/releases/tag/v0.2.4). The build completed all 14 test suites, including DPAPI, and verified the x64 package. See the [Windows build instructions](BUILD-0.2.4.md) for the build steps and device checks.
+
+We submitted the package to the [Microsoft Store](https://apps.microsoft.com/detail/9NSPVSR5GX14) on 16 December 2026 for automatic publication after certification. The build checks do not cover installation or live device testing.
+
+SHA-256 of `Fonado.Windows_0.2.4.0_x64.msixupload`
+
+`8E557AAE6E2C0F2C8ABEB9A2036682BCCB0E71732649D9A57EF0C6D80650045C`
 
 ## Previous Fonado Windows 0.2.2
 

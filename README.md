@@ -4,7 +4,7 @@ Native Windows softphone built with C#, WinUI 3 and a **Fonado source build of l
 
 ## Fonado 0.2.4 for Windows
 
-Windows x64 · MSIX **0.2.4.0**. **Team → Endgeräte** shows internal extensions and registration status for standalone phones. Search by name or extension. Sign in with a linked Microsoft 365 account or use your existing Fonado login. Your [favorites and groups](FAVORITE-GROUPS.md) sync automatically between Windows and iPhone when both apps use the same Fonado account. Changes made offline sync when you reconnect. See the [release notes](RELEASE-NOTES.md) for details.
+Windows x64 · MSIX **0.2.4.0**. **Team → Endgeräte** shows internal extensions and registration status for standalone phones. Search by name or extension. Sign in with a linked Microsoft 365 account or use your existing Fonado login. Your [favorites and groups](FAVORITE-GROUPS.md) sync automatically between Windows and iPhone when both apps use the same Fonado account. Changes made offline sync when you reconnect. See the [0.2.4 release](https://github.com/ivama-dev/fonado-windows/releases/tag/v0.2.4) and [release notes](RELEASE-NOTES.md) for details.
 
 Use **Mit Microsoft anmelden** for a linked work account. If necessary, first link the account under **Microsoft 365** in the Fonado customer portal. A firm requiring Microsoft sign-in can direct an explicit email login to the default browser. Outlook contact access is separate. A suspended login shows a local explanation and never launches a retry loop.
 
@@ -14,7 +14,7 @@ To build and test in a clean Windows staging directory, follow [0.2.4 build inst
 
 Install Fonado for Windows from the [Microsoft Store](https://apps.microsoft.com/detail/9NSPVSR5GX14). Find the mobile and desktop clients on the [Fonado apps page](https://fonado.ai/apps/).
 
-**Fonado 0.2.1 / MSIX 0.2.1.0** added keyboard dialing from the tray, mobile call pickup, team search for transfers and resizable lists.
+[Fonado 0.2.2](https://github.com/ivama-dev/fonado-windows/releases/tag/v0.2.2) (MSIX 0.2.2.0) added favorites sync between Windows and iPhone and sign-in with a linked Microsoft 365 work account.
 
 ## Features
 
