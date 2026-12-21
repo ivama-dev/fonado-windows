@@ -1,9 +1,8 @@
 # Fonado Windows 0.2.5
 
-Windows x64 · MSIX **0.2.5.0** · Store candidate
+21 December 2026 · Windows x64 · MSIX **0.2.5.0**
 
 - Incoming calls appear silently when the Windows Teams desktop app has an active microphone session. The compact call window allows answering and declining without an automatic focus switch. The next incoming call checks the Teams session again.
-
 - This build bundles Microsoft.NETCore.App 10.0.16 for Windows x64. The runtime notices and package checks match that version.
 - Team favorites show the same profile pictures as the Team list, with initials when a picture is unavailable.
 - In the focused Team and Favorites views, a single connected call can now show a matching company contact for a disclosed external number when address-book lookup is enabled.
@@ -11,6 +10,14 @@ Windows x64 · MSIX **0.2.5.0** · Store candidate
 - Internal calls show the current team's name for an unambiguous extension, including calls answered before the directory has loaded. The original and consultation calls keep separate names. Anonymous calls stay anonymous.
 
 The package keeps the previous identity, publisher, permissions and native SDK. See the [local Windows build](BUILD-0.2.5.md).
+
+The [source and unit checks](https://github.com/ivama-dev/fonado-windows/actions/runs/50830607926) passed on [`d9ca4cb`](https://github.com/ivama-dev/fonado-windows/tree/d9ca4cb937a219685cefee6ff3cbdd9cf9844f16). The local Windows build completed all 15 test suites, including DPAPI, and verified the x64 package. Local SIP calls exercised silent and audible alerts with a simulated Teams detection result. These checks do not cover a live Teams call with a physical headset or installation of the Store-signed package.
+
+We submitted the package to the [Microsoft Store](https://apps.microsoft.com/detail/9NSPVSR5GX14) on 21 December 2026 for automatic publication after certification.
+
+SHA-256 of `Fonado.Windows_0.2.5.0_x64.msixupload`
+
+`3E55D6A316FA84BB05F8A0F624A869C3CAB2E0F479FF1BBA6E4B34AB6CC78D54`
 
 ## Previous Fonado Windows 0.2.4
 
