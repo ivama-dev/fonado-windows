@@ -1,0 +1,31 @@
+name: Publish Fonado Windows 0.2.5
+
+on:
+  push:
+    branches:
+      - publish/windows-0.2.5
+
+permissions: {}
+
+jobs:
+  publish:
+    if: github.repository == 'ivama-dev/fonado-windows' && github.event.created && github.ref == 'refs/heads/publish/windows-0.2.5'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: write
+    steps:
+      - name: Publish the verified source release at d9ca4cb
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo='repos/ivama-dev/fonado-windows'
+          test "$(gh api "$repo/git/ref/heads/release/windows-0.2.5" --jq .object.sha)" = 'd9ca4cb937a219685cefee6ff3cbdd9cf9844f16'
+          test "$(gh api "$repo/releases/latest" --jq .tag_name)" = 'v0.2.4'
+          test "$(gh api "$repo/releases" --jq '[.[] | select(.tag_name == "v0.2.5")] | length')" = 0
+          test "$(gh api "$repo/git/matching-refs/tags/v0.2.5" --jq 'length')" = 0
+          gh api --method POST "$repo/releases" --input - --jq .html_url <<'RELEASE'
+          {"tag_name":"v0.2.5","target_commitish":"d9ca4cb937a219685cefee6ff3cbdd9cf9844f16","name":"Fonado Windows 0.2.5 – Lautlose Anrufe während eines Teams-Gesprächs","body":"## Lautlose Anrufe während eines Teams-Gesprächs\n\nWenn die Teams-Desktop-App am selben PC das Mikrofon nutzt, zeigt Fonado eingehende Anrufe ohne Klingelton an. Das Anruffenster lässt Teams im Vordergrund. Du kannst den Anruf wie gewohnt annehmen oder ablehnen. Auch bei stummgeschaltetem Mikrofon funktioniert das, solange Teams die Mikrofonverbindung offen hält.\n\n## Team und Favoriten\n\n- Bleibt das Fonado-Fenster sichtbar, aktualisieren sich die Telefonstatus auch bei der Arbeit in einer anderen Anwendung.\n- Bei internen Anrufen zeigt Fonado den Namen zur Durchwahl an. Bei einer Rückfrage bleiben die Namen der beiden Gesprächspartner getrennt.\n- In den Favoriten siehst du die Profilbilder deiner Teammitglieder oder ihre Initialen.\n- Bei „Telefoniert“ kann Fonado den passenden Namen aus dem Firmenadressbuch anzeigen, wenn die Suche freigegeben und die Zuordnung eindeutig ist.\n\n## Windows x64 · MSIX 0.2.5.0\n\nDas Paket enthält .NET 10.0.16. Alle 15 lokalen Testsuiten, die Paketprüfung und die [GitHub-Tests](https://github.com/ivama-dev/fonado-windows/actions/runs/50830607926) waren erfolgreich. Wir haben das Update am 21. Dezember 2026 bei Microsoft eingereicht. Nach bestandener Zertifizierung beginnt die Veröffentlichung im Store automatisch.\n\n[Microsoft Store](https://apps.microsoft.com/detail/9NSPVSR5GX14) · [Änderungen seit 0.2.4](https://github.com/ivama-dev/fonado-windows/compare/v0.2.4...v0.2.5) · [Geprüfter Quellcode](https://github.com/ivama-dev/fonado-windows/tree/d9ca4cb937a219685cefee6ff3cbdd9cf9844f16) · [Build-Anleitung](https://github.com/ivama-dev/fonado-windows/blob/d9ca4cb937a219685cefee6ff3cbdd9cf9844f16/BUILD-0.2.5.md) · [SDK und Lizenzhinweise](https://github.com/ivama-dev/fonado-windows/blob/d9ca4cb937a219685cefee6ff3cbdd9cf9844f16/SDK-SOURCES.md)","draft":false,"prerelease":false,"make_latest":"true"}
+          RELEASE
