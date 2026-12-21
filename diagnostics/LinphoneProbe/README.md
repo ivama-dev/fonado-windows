@@ -19,6 +19,8 @@ The native version API may report the upstream CMake fallback 5.5.0. Use the ver
 
 ## Coverage
 
+- `--calls` injects only the Teams activity decision. It checks actual Linphone call parameters and HID state, caller cancellation, the next audible call, and explicit acceptance with synthetic audio. A live Teams client and a physical headset require a separate Windows acceptance test.
+
 - The default mode creates, starts, iterates and stops three cores without registration or listening SIP transports.
 - `--client` runs a TLS registrar on an ephemeral port on 127.0.0.1. The probe generates a short-lived issuer solely for this test and installs no trusted certificate. It checks the outbound REGISTER using the production client engine and sends an inbound INVITE on the established connection. Both after registration and while ringing, the SDK must report UDP and TCP disabled and TLS in client-only mode. This test does not grant application firewall permissions or predict how a managed Windows device handles media.
 - `--audio` runs three engine lifecycles, checks audio device enumeration, refresh, parameter routing, invalid-device rejection and shutdown. It starts no microphone or speaker test.

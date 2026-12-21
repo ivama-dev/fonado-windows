@@ -1,5 +1,13 @@
 # Windows-Audio
 
+## Wenn Microsoft Teams telefoniert
+
+Bei einem neuen eingehenden Anruf prüft Fonado einmalig, ob auf diesem PC ein aktiver Windows-Aufnahmestrom zur Teams-Desktop-App gehört. Die Prüfung liest nur Sitzungsstatus und Prozesszuordnung. Sie zeichnet keinen Ton auf, speichert keine Prozessliste und fragt keinen Cloud-Status ab. Ein geöffnetes Teams-Fenster oder ein Wiedergabeton allein genügt nicht. Stummschalten in Teams stört die Erkennung nicht, solange Teams den Aufnahmestrom offen hält.
+
+Bei einem Treffer zeigt Fonado **Anruf ohne Ton · Teams aktiv**. Das kleine Anruffenster kann sich ohne Fokuswechsel über Teams legen. Annehmen und Ablehnen bleiben möglich. Fonado deaktiviert für diesen Anruf Klingelton und Anklopfen schon in `OnCallCreated`. Die Headset-Steuerung des Telefonie-SDK bleibt bis zum Ende des geschützten Anrufs aus. Nach einer bewussten Annahme läuft das Gespräch mit Audio. Währenddessen bedienst du die Gesprächsfunktionen in Fonado.
+
+Die Entscheidung gilt für den gesamten Anruf. Beim nächsten Anruf prüft Fonado erneut. Andere Fonado-Geräte, das Routing der Telefonanlage und „Nicht stören“ bleiben unverändert. Ohne zuordenbaren Aufnahmestrom gilt das normale Klingelverhalten. Das kann etwa bei reinem Zuhören, im Browser oder auf einem anderen Gerät vorkommen. Eine Teams-Mikrofonprobe kann ebenfalls zur lautlosen Anzeige führen.
+
 Über **Audio** werden Mikrofon und Lautsprecher aus der tatsächlichen Linphone/WASAPI-Geräteliste gewählt. Die Auswahl gilt für neue und laufende Gespräche sowie eine Rückfrage; die Ausgabe wird auch zum Klingeln verwendet. Geräte-IDs werden lokal unter `%LOCALAPPDATA%/Fonado/Windows/audio.json` gespeichert. Fehlt ein bevorzugtes Gerät, wird ein verfügbares Ersatzgerät genutzt und der Dialog weist darauf hin. Die bevorzugte Auswahl bleibt für die Wiederverbindung gespeichert. SDK-Geräteereignisse und der Aktualisieren-Button erneuern die Zuordnung.
 
 Ohne Anmeldung läuft nur während des Dialogs eine lokale Engine ohne SIP-Transporte und Konto. Mit Anmeldung nutzt der Dialog die vorhandene Engine. Alle SDK-Geräte-/Gesprächszugriffe erfolgen auf deren Worker. Bei geöffnetem, aktivem Dialog wird alle 100 ms abgefragt, ohne überlappende Abfragen. Gerätewechsel und Teststarts sperren die zugehörigen Bedienelemente bis zum Abschluss. Eine Aktualisierung während einer laufenden Abfrage bleibt für die nächste Abfrage vorgemerkt.

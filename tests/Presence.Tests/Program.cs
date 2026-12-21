@@ -6,6 +6,8 @@ using System.Text.Json;
 
 await CallPullChecks.RunAsync();
 RevisionChecks.Run();
+Fonado.Windows.MainWindow.CheckCallNames();
+await Fonado.Windows.MainWindow.CheckCallDirectoryAsync();
 
 static void Check(bool ok, string message) { if (!ok) throw new Exception(message); }
 static void Invalid(Action work, string message)
@@ -116,6 +118,9 @@ team.Members = team.Members[..2];
 PhonePresenceDisplay Display(PresenceSnapshot source, ContactRow[]? contacts = null, Favorite[]? favorites = null) =>
     TeamPresenceResolver.Display("alex", source, team, contacts ?? [], favorites ?? []);
 Check(Display(Snapshot()).Detail == "Mit Mara Beispiel", "Internal peer identity not resolved");
+bad = Snapshot(); bad.Members[1].PeerUserId = null;
+Check(Display(bad, [new("alias", "Old contact", "102", "Work")]).Detail == "Mit Mara Beispiel",
+    "Disclosed extension without a peer ID lost the current team name");
 bad = Snapshot(); bad.Members[1].PeerNumber = null;
 Check(Display(bad).Detail == "", "Suppressed number leaks identity from peer_user_id");
 bad.Members[1].CallCount = 2; Check(Display(bad).Detail == "2 Gespräche", "Multiple calls show peer identity");
@@ -132,6 +137,28 @@ Check(Display(bad, [permitted]).Detail == "Mit Kunde", "0043 contact not resolve
 Check(Display(bad).Detail == "Mit 00437200101010", "Revoked/absent contact permission retains name");
 Check(Display(bad, [permitted, permitted with { Name = "Andere Person" }]).Detail == "Mit 00437200101010", "Ambiguous contact guessed");
 Check(Display(bad, [], [new("team:foreign:user", "Private name", "00437200101010")]).Detail == "Mit 00437200101010", "Foreign favorite name leaked");
+{
+    int lookups = 0;
+    string Lookup(string number) { lookups++; return "Firma"; }
+    string ForPeer(PresenceSnapshot current, ContactRow[]? local = null, bool focused = true) =>
+        TeamPresenceResolver.Display("alex", current, team, local ?? [], [], focused, Lookup).Detail;
+    Check(ForPeer(bad, [permitted]) == "Mit Kunde" &&
+        ForPeer(bad, [permitted, permitted with { Name = "Andere Person" }]) == "Mit 00437200101010" &&
+        ForPeer(bad, focused: false) == "" && ForPeer(Snapshot()) == "Mit Mara Beispiel" && lookups == 0,
+        "Company lookup replaced a local name, guessed a conflict or exposed hidden details");
+    Check(ForPeer(bad, [permitted with { Name = "+43 720 0101010" }]) == "Mit Firma" && lookups == 1,
+        "Numeric contact title prevented company lookup");
+    var privatePeer = Snapshot(); privatePeer.Members[1].PeerUserId = null;
+    privatePeer.Members[1].PeerNumber = null;
+    Check(ForPeer(privatePeer) == "", "Suppressed number resolved");
+    privatePeer.Members[1].PeerNumber = "123";
+    Check(ForPeer(privatePeer) == "Mit 123", "Unknown extension looked up externally");
+    privatePeer.Members[1].PeerNumber = "+436640001234";
+    privatePeer.Members[1].CallCount = 2;
+    Check(ForPeer(privatePeer) == "2 Gespräche", "Multiple peers resolved");
+    privatePeer.Members[1].State = "ringing"; privatePeer.Members[1].CallCount = 1;
+    Check(ForPeer(privatePeer) == "" && lookups == 1, "Lookup for unanswered or private peer");
+}
 Check(TeamPresenceResolver.NumberKey("0101") != TeamPresenceResolver.NumberKey("101"), "Short extension normalized incorrectly");
 Check(TeamPresenceResolver.Display("missing", good, team, [], []).Text == "Telefonstatus unbekannt", "Missing member defaults to idle");
 
@@ -255,8 +282,9 @@ sealed class TestClock : TimeProvider
     public void Advance(int seconds) { now = now.AddSeconds(seconds); AdvanceMonotonic(seconds); }
     public void AdvanceMonotonic(int seconds) => ticks += seconds * 1000;
 }
-sealed class Handler : HttpMessageHandler
+sealed class Handler(string endpoint = "/v1/cloud/team/presence") : HttpMessageHandler
 {
+    public int Reads { get; private set; }
     public string Next = "";
     public HttpStatusCode Status = HttpStatusCode.OK;
     public TaskCompletionSource? Wait;
@@ -265,7 +293,8 @@ sealed class Handler : HttpMessageHandler
         var bytes = await request.Content!.ReadAsByteArrayAsync(ct);
         Check(request.Content.Headers.ContentLength == bytes.Length, "Missing Content-Length");
         if (request.RequestUri!.AbsolutePath == "/v1/account/password") return new(HttpStatusCode.OK) { Content = new StringContent("{\"token\":\"synthetic-session\"}") };
-        Check(request.RequestUri.AbsolutePath == "/v1/cloud/team/presence" && request.Method == HttpMethod.Post, "Wrong presence endpoint/method");
+        Check(request.RequestUri.AbsolutePath == endpoint && request.Method == HttpMethod.Post, "Wrong team endpoint/method");
+        Reads++;
         Check(request.Headers.Authorization?.ToString() == "Bearer synthetic-session", "Missing bearer");
         using var data = JsonDocument.Parse(bytes);
         Check(data.RootElement.EnumerateObject().Count() == 1 && data.RootElement.GetProperty("tenant_id").GetString() == "company", "Request uploads more than tenant ID");

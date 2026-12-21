@@ -129,7 +129,7 @@
         <Grid.ColumnDefinitions><ColumnDefinition x:Name="AccountColumn" Width="*" MaxWidth="510"/></Grid.ColumnDefinitions>
         <StackPanel Spacing="20" SizeChanged="AccountContentSizeChanged">
          <StackPanel x:Name="LoginPanel" Spacing="14">
-          <TextBlock Text="Melde dich mit deinem verknüpften Microsoft-Firmenkonto oder deiner Fonado-E-Mail-Adresse an." TextWrapping="Wrap" Foreground="{ThemeResource FonadoMuted}"/>
+          <TextBlock Text="Melde dich mit deinem verknüpften Firmenkonto für Microsoft 365 oder deiner Fonado-E-Mail-Adresse an." TextWrapping="Wrap" Foreground="{ThemeResource FonadoMuted}"/>
           <Button Content="Mit Microsoft anmelden" Click="EntraSignInClicked" HorizontalAlignment="Stretch" Padding="12,9" ToolTipService.ToolTip="Microsoft-365-Anmeldung im Browser öffnen"/>
           <TextBox x:Name="Email" Header="E-Mail-Adresse" PlaceholderText="name@firma.at" InputScope="EmailSmtpAddress" TextChanged="EmailChanged" KeyDown="EmailKeyDown" AutomationProperties.Name="E-Mail-Adresse"/>
           <CheckBox x:Name="RememberDevice" IsChecked="True" AutomationProperties.Name="Auf diesem PC angemeldet bleiben">
@@ -335,7 +335,8 @@
              </Grid>
             </Border>
             <TextBlock Text="Noch keine Favoriten – ziehe einen Kontakt auf den Gruppennamen oder wähle seine Gruppe unter ···." Visibility="{Binding EmptyVisibility}" Foreground="{ThemeResource FonadoMuted}" FontSize="12" TextWrapping="Wrap" Margin="4,10"/>
-            <ListView ItemsSource="{Binding Items}" SelectionMode="None" IsItemClickEnabled="True" ItemClick="FavoriteClicked" HorizontalContentAlignment="Stretch">
+            <ListView ItemsSource="{Binding Items}" SelectionMode="None" IsItemClickEnabled="True" ItemClick="FavoriteClicked"
+                      ContainerContentChanging="TeamContainerContentChanging" HorizontalContentAlignment="Stretch">
              <ListView.ItemTemplate><DataTemplate>
               <Border Padding="4,10" Tag="{Binding Favorite}" Background="Transparent" BorderThickness="0">
                <Border.ContextFlyout><MenuFlyout>
@@ -350,7 +351,8 @@
                <Thumb Tag="{Binding Favorite}" DragStarted="FavoriteThumbStarted" DragDelta="FavoriteThumbDelta" DragCompleted="FavoriteThumbCompleted" VerticalAlignment="Center" Height="36" AutomationProperties.Name="Favorit ziehen, um ihn zu verschieben">
                 <Thumb.Template><ControlTemplate TargetType="Thumb"><Grid Background="Transparent"><FontIcon Glyph="&#xE784;" FontSize="14" Foreground="{ThemeResource FonadoMuted}"/></Grid></ControlTemplate></Thumb.Template>
                </Thumb>
-               <Border Grid.Column="1" Width="38" Height="38" CornerRadius="19" Background="{ThemeResource FonadoTint}"><TextBlock Text="{Binding Initials}" VerticalAlignment="Center" HorizontalAlignment="Center" Foreground="{ThemeResource FonadoAccent}" FontWeight="SemiBold"/></Border>
+               <PersonPicture Grid.Column="1" Width="38" Height="38" DisplayName="{Binding Name}" Initials="{Binding Initials}"
+                              ProfilePicture="{Binding ProfilePicture}" Background="{ThemeResource FonadoTint}" Foreground="{ThemeResource FonadoAccent}"/>
                <StackPanel Grid.Column="2" Spacing="4">
                 <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/><TextBlock Text="{Binding Number}" Foreground="{ThemeResource FonadoMuted}"/>
                 <Grid ColumnSpacing="7" Visibility="{Binding Phone.Visibility}">
@@ -462,7 +464,8 @@
         </Grid>
         <StackPanel x:Name="CallPanel" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Stretch" Spacing="16" MaxWidth="380">
          <Border Width="88" Height="88" CornerRadius="44" Background="{ThemeResource FonadoTint}"><FontIcon Glyph="&#xE717;" FontSize="36" Foreground="{ThemeResource FonadoAccent}"/></Border>
-         <TextBlock x:Name="CallPeer" FontSize="32" FontWeight="SemiBold" TextAlignment="Center"/>
+         <TextBlock x:Name="CallPeer" FontSize="32" FontWeight="SemiBold" TextAlignment="Center"
+                    TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding Text, ElementName=CallPeer}"/>
          <TextBlock x:Name="CallPeerNumber" FontSize="14" TextAlignment="Center" Foreground="{ThemeResource FonadoMuted}" Visibility="Collapsed"/>
          <TextBlock x:Name="CallStatus" TextWrapping="Wrap" TextAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
          <TextBlock x:Name="CallDuration" FontSize="22" TextAlignment="Center" Foreground="{ThemeResource FonadoAccent}"/>

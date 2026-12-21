@@ -86,7 +86,8 @@ public sealed partial class MainWindow
     }
     private void UpdatePhone(SipSnapshot state)
     {
-        var wasInCall = snapshot.InCall;
+        var previous = snapshot;
+        var wasInCall = previous.InCall;
         snapshot = state;
         RenderCallPull();
         refreshTransferDialog?.Invoke();
@@ -111,7 +112,6 @@ public sealed partial class MainWindow
         CompleteTransferButton.IsEnabled = state.ConsultationActive && state.Held && !state.TransferPending && !callActionPending;
         ReturnOriginalButton.IsEnabled = !state.TransferPending && !callActionPending;
         OriginalCallLabel.Visibility = state.Consulting ? Visibility.Visible : Visibility.Collapsed;
-        OriginalCallLabel.Text = "Gehalten: " + ContactName(state.OriginalPeer);
         HangUpButton.Content = state.Incoming ? "Ablehnen" : state.Consulting ? "Beide Gespräche beenden" : "Auflegen";
         HangUpButton.IsEnabled = AnswerButton.IsEnabled = !callActionPending;
         CallKeypadButton.IsEnabled = state.Active;
@@ -122,6 +122,7 @@ public sealed partial class MainWindow
         PlusButton.IsEnabled = DeleteButton.IsEnabled = !state.InCall;
         UpdateDialButton();
         // Render the incoming call immediately; enrichment is optional and asynchronous.
+        _ = RefreshCallDirectoryAsync(previous);
         UpdateAddressBookLookup();
     }
     private void UpdateDialButton()

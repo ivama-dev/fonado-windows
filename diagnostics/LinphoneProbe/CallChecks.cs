@@ -13,6 +13,16 @@ namespace Fonado.Windows.Telephony
     // Compiled ONLY into this diagnostic executable, never the Windows application.
     public sealed partial class SipEngine
     {
+        internal Task CheckAlertAsync(bool quiet, bool hidEnabled) => Enqueue(() =>
+        {
+            if (core!.HidEnabled != hidEnabled || quietCalls.Count != (quiet ? 1 : 0))
+                throw new InvalidOperationException("Headset state or protected call count incorrect.");
+            if (!incoming) return;
+            var parameters = call!.Params;
+            if (parameters.RingingDisabled() != quiet || parameters.ToneIndicationsEnabled == quiet)
+                throw new InvalidOperationException("Native ringtone or call waiting policy incorrect.");
+        });
+
         internal Task CheckAudioParamsAsync() => Enqueue(() =>
         {
             var input = core!.DefaultInputAudioDevice;
@@ -65,7 +75,11 @@ namespace Fonado.Windows.Diagnostics
         public static async Task RunAsync()
         {
             var wav = SyntheticAudio();
-            var a = new SipEngine(null); var b = new SipEngine(null); var c = new SipEngine(null);
+            var teams = true;
+            var probes = 0;
+            var a = new SipEngine(null, () => false);
+            var b = new SipEngine(null, () => { Interlocked.Increment(ref probes); return Volatile.Read(ref teams); });
+            var c = new SipEngine(null, () => false);
             SipSnapshot sa = new(false, false, false, false, "", ""), sb = sa, sc = sa;
             var archived = new ConcurrentQueue<CallHistoryEntry>();
             a.Changed += s => Volatile.Write(ref sa, s); b.Changed += s => Volatile.Write(ref sb, s); c.Changed += s => Volatile.Write(ref sc, s);
@@ -76,8 +90,26 @@ namespace Fonado.Windows.Diagnostics
                 var pa = await a.ConfigureLoopbackAsync(wav); var pb = await b.ConfigureLoopbackAsync(wav); var pc = await c.ConfigureLoopbackAsync(wav);
                 if (new[] { pa, pb, pc }.Any(p => p <= 0)) throw new Exception("Loopback SIP transports not listening.");
                 await a.PointAtLoopbackAsync(pb); await b.PointAtLoopbackAsync(pa); await c.PointAtLoopbackAsync(pa);
-                await a.DialAsync("101"); await Wait(() => Volatile.Read(ref sb).Incoming, "incoming"); await b.AnswerAsync();
+                await a.DialAsync("101"); await Wait(() => Volatile.Read(ref sb).Incoming, "silent incoming");
+                Check(sb.VisualOnly && sb.Status == SipSnapshot.TeamsAlert && !sa.VisualOnly, "Teams alert not shown");
+                Volatile.Write(ref teams, false);
+                await b.CheckAlertAsync(quiet: true, hidEnabled: false);
+                await a.HangUpAsync(); await Wait(() => !sa.InCall && !sb.InCall, "caller cancels");
+                await b.CheckAlertAsync(quiet: false, hidEnabled: true);
+                await a.DialAsync("101"); await Wait(() => sb.Incoming, "normal incoming after Teams");
+                Check(!sb.VisualOnly && sb.Status == "Eingehender Anruf", "Normal alerts not restored");
+                await b.CheckAlertAsync(quiet: false, hidEnabled: true);
+                await b.HangUpAsync(); await Wait(() => !sa.InCall && !sb.InCall, "decline");
+                Volatile.Write(ref teams, true);
+                await a.DialAsync("101"); await Wait(() => sb.Incoming, "answerable silent incoming");
+                Check(sb.VisualOnly && probes == 3, "Expected one Teams check per incoming call");
+                await b.CheckAlertAsync(quiet: true, hidEnabled: false);
+                await b.AnswerAsync();
                 await Wait(() => Volatile.Read(ref sa).Active && Volatile.Read(ref sb).Active, "SRTP connected");
+                Check(!sb.VisualOnly && !sb.Incoming, "Alert persisted into connected media");
+                Volatile.Write(ref teams, false);
+                archived.Clear();
+                Console.WriteLine("PASS: visual Teams alerts, native sound and HID suppression, cancellation, normal next call, manual answer.");
                 await a.CheckFileMediaAsync(); await b.CheckFileMediaAsync();
                 await a.MuteAsync(true); Check(sa.Muted, "Mute state"); await a.MuteAsync(false); await a.DtmfAsync('5');
                 await a.HoldAsync(true); await Wait(() => Volatile.Read(ref sa).Held, "held");
@@ -89,6 +121,7 @@ namespace Fonado.Windows.Diagnostics
                 await Wait(() => Volatile.Read(ref sa).ConsultationActive, "consultation connected");
                 await a.ReturnToOriginalAsync(); await Wait(() => !Volatile.Read(ref sa).Consulting && Volatile.Read(ref sa).Active, "return original");
                 await a.HangUpAsync(); await Wait(() => !Volatile.Read(ref sa).InCall && !Volatile.Read(ref sb).InCall, "end all");
+                await b.CheckAlertAsync(quiet: false, hidEnabled: true);
                 Check(archived.Count == 2 && archived.All(e => e.Outcome == "completed"), "Original and consultation archived once");
                 a.TraceLabel = "A"; b.TraceLabel = "B"; c.TraceLabel = "C"; a.TraceEnabled = b.TraceEnabled = c.TraceEnabled = Environment.GetCommandLineArgs().Contains("--trace");
 

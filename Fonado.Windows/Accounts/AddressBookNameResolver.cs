@@ -4,7 +4,7 @@ namespace Fonado.Windows.Accounts;
 
 public sealed record AddressBookNameScope(string Owner, string Tenant, int Session, long Epoch);
 
-/// <summary>Memory-only caller/history enrichment. Directory data never changes a stored call.</summary>
+/// <summary>Memory-only caller, history and presence names. Directory data never changes a stored call.</summary>
 public sealed class AddressBookNameResolver : IDisposable
 {
     private readonly object gate = new();
@@ -15,12 +15,18 @@ public sealed class AddressBookNameResolver : IDisposable
     private readonly Queue<string> cacheOrder = new();
     private readonly Dictionary<string, Pending> pending = new(StringComparer.Ordinal);
     private readonly Queue<Pending> queue = new();
+    private readonly HashSet<string> presenceKeys = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, long> failedPresence = new(StringComparer.Ordinal);
     private AddressBookNameScope? scope;
     private CancellationTokenSource lifetime = new();
     private long generation, workerGeneration = -1, workerId, nextWorkerId, lastRequest, lastRateLimit;
     private bool disposed;
 
-    private sealed record Pending(string Key, string Number, TaskCompletionSource<string?> Completion) { public bool Priority { get; set; } }
+    private sealed record Pending(string Key, string Number, TaskCompletionSource<string?> Completion)
+    {
+        public bool Priority { get; set; }
+        public bool PresenceOnly { get; set; }
+    }
 
     public AddressBookNameResolver(IAddressBookApi api, TimeSpan? requestInterval = null,
         TimeSpan? retryInterval = null, TimeSpan? timeout = null, int maxCacheEntries = 512,
@@ -53,7 +59,7 @@ public sealed class AddressBookNameResolver : IDisposable
             changed = true; scope = next; generation++; workerGeneration = -1;
             lifetime.Cancel(); lifetime.Dispose(); lifetime = new();
             foreach (var item in pending.Values) item.Completion.TrySetResult(null);
-            pending.Clear(); queue.Clear(); names.Clear(); cacheOrder.Clear();
+            pending.Clear(); queue.Clear(); names.Clear(); cacheOrder.Clear(); presenceKeys.Clear(); failedPresence.Clear();
             // Preserve the monotonic request/backoff clocks across company changes.
         }
         if (changed) Changed?.Invoke();
@@ -65,7 +71,48 @@ public sealed class AddressBookNameResolver : IDisposable
         lock (gate) return !disposed && scope == current && names.TryGetValue(key, out var name) ? name : null;
     }
 
-    public Task<string?> ResolveAsync(AddressBookNameScope current, string number, CancellationToken ct = default, bool priority = false)
+    // Replace demand on each render. Only the focused panel can request names.
+    // Keep at most one extra job behind an active lookup, even for a large team.
+    internal void UpdatePresenceLookups(AddressBookNameScope? current, IEnumerable<string> numbers)
+    {
+        lock (gate)
+        {
+            if (disposed || (current is not null && current != scope)) return;
+            presenceKeys.Clear();
+            string? next = null;
+            if (current is not null)
+            {
+                foreach (var number in numbers)
+                {
+                    if (!AddressBookLookupNumber.TryNormalize(number, out var key, out _) || names.ContainsKey(key)) continue;
+                    presenceKeys.Add(key);
+                    // A broken number must not starve other peers on every poll.
+                    if (failedPresence.TryGetValue(key, out var failedAt) && Stopwatch.GetElapsedTime(failedAt) < retryInterval)
+                        continue;
+                    if (!pending.ContainsKey(key)) next ??= number;
+                }
+            }
+            foreach (var key in failedPresence.Keys.Where(key => !presenceKeys.Contains(key)).ToArray())
+                failedPresence.Remove(key);
+            // Drop old peers immediately, including while waiting for a retry.
+            if (queue.Any(p => p.PresenceOnly))
+            {
+                for (int i = queue.Count; i > 0; i--)
+                {
+                    var item = queue.Dequeue();
+                    if (!item.PresenceOnly || presenceKeys.Contains(item.Key)) queue.Enqueue(item);
+                    else { pending.Remove(item.Key); item.Completion.TrySetResult(null); }
+                }
+            }
+            if (current is not null && next is not null && !queue.Any(p => p.PresenceOnly))
+                _ = EnqueueAsync(current, next, default, priority: false, presenceOnly: true);
+        }
+    }
+
+    public Task<string?> ResolveAsync(AddressBookNameScope current, string number, CancellationToken ct = default, bool priority = false) =>
+        EnqueueAsync(current, number, ct, priority, presenceOnly: false);
+
+    private Task<string?> EnqueueAsync(AddressBookNameScope current, string number, CancellationToken ct, bool priority, bool presenceOnly)
     {
         if (ct.IsCancellationRequested) return Task.FromCanceled<string?>(ct);
         if (!AddressBookLookupNumber.TryNormalize(number, out var key, out var request)) return Task.FromResult<string?>(null);
@@ -84,14 +131,22 @@ public sealed class AddressBookNameResolver : IDisposable
                     queue.Clear(); foreach (var item in remaining) queue.Enqueue(item);
                     pending.Remove(victim.Key); victim.Completion.TrySetResult(null);
                 }
-                work = new(key, request, new(TaskCreationOptions.RunContinuationsAsynchronously));
+                work = new(key, request, new(TaskCreationOptions.RunContinuationsAsynchronously)) { PresenceOnly = presenceOnly };
                 pending.Add(key, work); queue.Enqueue(work);
             }
+            // History or a live call can share work that originated in Team.
+            if (!presenceOnly) work.PresenceOnly = false;
             work.Priority |= priority;
             if (priority && queue.Contains(work))
             {
                 var rest = queue.Where(item => !ReferenceEquals(item, work)).ToArray();
                 queue.Clear(); queue.Enqueue(work); foreach (var item in rest) queue.Enqueue(item);
+            }
+            else if (presenceOnly)
+            {
+                // Live callers first, then visible presence, then history.
+                var ordered = queue.OrderByDescending(item => item.Priority ? 2 : item.PresenceOnly ? 1 : 0).ToArray();
+                queue.Clear(); foreach (var item in ordered) queue.Enqueue(item);
             }
             result = work.Completion.Task;
             if (workerGeneration != generation)
@@ -138,6 +193,11 @@ public sealed class AddressBookNameResolver : IDisposable
                         lock (gate)
                         {
                             if (!Current(owner, ticket, ct)) return;
+                            if (item.PresenceOnly && !presenceKeys.Contains(item.Key))
+                            {
+                                pending.Remove(item.Key); item.Completion.TrySetResult(null);
+                                break;
+                            }
                             var spacing = lastRequest == 0 ? TimeSpan.Zero : requestInterval - Stopwatch.GetElapsedTime(lastRequest);
                             var backoff = lastRateLimit == 0 ? TimeSpan.Zero : retryInterval - Stopwatch.GetElapsedTime(lastRateLimit);
                             wait = spacing > backoff ? spacing : backoff;
@@ -145,6 +205,7 @@ public sealed class AddressBookNameResolver : IDisposable
                         }
                         await Task.Delay(wait, ct);
                     }
+                    if (item.Completion.Task.IsCompleted) continue;
                     using var request = CancellationTokenSource.CreateLinkedTokenSource(ct);
                     request.CancelAfter(timeout);
                     var reply = await api.LookupAddressBookAsync(owner.Tenant, item.Number, request.Token).WaitAsync(request.Token);
@@ -167,6 +228,13 @@ public sealed class AddressBookNameResolver : IDisposable
                 lock (gate)
                 {
                     if (!Current(owner, ticket, ct)) return;
+                    if (item.PresenceOnly && !presenceKeys.Contains(item.Key))
+                    {
+                        retry = confirmed = false;
+                        name = null;
+                    }
+                    else if (item.PresenceOnly && !confirmed && !retry && !sessionExpired)
+                        failedPresence[item.Key] = Stopwatch.GetTimestamp();
                     if (retry) { queue.Enqueue(item); continue; }
                     pending.Remove(item.Key);
                     if (confirmed)

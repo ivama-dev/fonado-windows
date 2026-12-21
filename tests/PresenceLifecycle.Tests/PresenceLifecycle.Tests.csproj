@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AppSource Condition="'$(AppSource)' == ''">$(MSBuildProjectDirectory)/../../Fonado.Windows</AppSource>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(AppSource)/Accounts/*.cs;$(AppSource)/Compatibility/*.cs" />
+    <Compile Include="$(AppSource)/Telephony/CallHistoryStore.cs;$(AppSource)/Telephony/FavoritesStore.cs;$(AppSource)/Telephony/ContactDirectory.cs;$(AppSource)/Telephony/DialNumber.cs;$(AppSource)/Telephony/TeamPresence.cs;$(AppSource)/Telephony/SipSnapshot.cs;$(AppSource)/Telephony/TransferDirectory.cs;$(AppSource)/Telephony/CloudFavorites.cs" />
+    <Compile Include="$(AppSource)/Desktop/AddressBookLookupGate.cs;$(AppSource)/Desktop/PresenceListItems.cs;$(AppSource)/Desktop/FavoriteGroupSection.cs" />
+    <Compile Include="$(AppSource)/MainWindow.TeamPictures.cs" />
+    <Compile Include="$(AppSource)/MainWindow.AddressBookNames.cs" />
+    <Compile Include="$(AppSource)/MainWindow.Presence.cs;$(AppSource)/MainWindow.CallPull.cs" />
+  </ItemGroup>
+</Project>

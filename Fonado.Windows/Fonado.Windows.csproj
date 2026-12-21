@@ -8,7 +8,7 @@
     <Title>Fonado</Title>
     <AssemblyTitle>Fonado</AssemblyTitle>
     <Product>Fonado</Product>
-    <Version>0.2.4</Version>
+    <Version>0.2.5</Version>
     <Description>Fonado – Damit Gespräche mehr bewegen.</Description>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\Fonado.ico</ApplicationIcon>
@@ -24,6 +24,7 @@
     <DefineConstants Condition="'$(FonadoDesignPreview)' == 'true' and '$(Configuration)' == 'Debug'">$(DefineConstants);FONADO_DESIGN_PREVIEW</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
+    <FrameworkReference Update="Microsoft.NETCore.App" RuntimeFrameworkVersion="10.0.16" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.5.1" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.8249" />
     <PackageReference Include="Microsoft.Identity.Client.Broker" Version="4.90.1" />

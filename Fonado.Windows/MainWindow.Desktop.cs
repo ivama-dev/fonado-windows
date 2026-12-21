@@ -162,7 +162,9 @@ public sealed partial class MainWindow
         if (snapshot.InCall && !wasInCall)
         {
             miniDismissed = false; durationText = ""; CallDuration.Text = ""; activityTimer?.Start();
-            if (!AppWindow.IsVisible || AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized }) ShowMiniCall(false);
+            // Teams can cover an unminimized main window. Surface silent calls without stealing focus.
+            if ((snapshot.VisualOnly && !presenceForeground) || !AppWindow.IsVisible ||
+                AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized }) ShowMiniCall(false);
             if (snapshot.Incoming) TrayHost.RequestAttention(WinRT.Interop.WindowNative.GetWindowHandle(this));
         }
         else if (!snapshot.InCall && wasInCall)

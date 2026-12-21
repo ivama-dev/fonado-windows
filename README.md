@@ -2,13 +2,13 @@
 
 Native Windows softphone built with C#, WinUI 3 and a **Fonado source build of liblinphone SDK 5.5.39**. The client uses liblinphone exclusively; its provisioning request declares `sip_engine: "liblinphone"`. All call controls use actual SDK callbacks.
 
-## Fonado 0.2.4 for Windows
+## Fonado 0.2.5 for Windows
 
-Windows x64 · MSIX **0.2.4.0**. **Team → Endgeräte** shows internal extensions and registration status for standalone phones. Search by name or extension. Sign in with a linked Microsoft 365 account or use your existing Fonado login. Your [favorites and groups](FAVORITE-GROUPS.md) sync automatically between Windows and iPhone when both apps use the same Fonado account. Changes made offline sync when you reconnect. See the [0.2.4 release](https://github.com/ivama-dev/fonado-windows/releases/tag/v0.2.4) and [release notes](RELEASE-NOTES.md) for details.
+Windows x64 · MSIX **0.2.5.0**. Team and Favorites keep line colors up to date while the visible window is unfocused. Internal calls show the team name for a unique extension. **Team → Endgeräte** shows internal extensions and registration status for standalone phones. Search by name or extension. Sign in with a linked Microsoft 365 account or use your existing Fonado login. Your [favorites and groups](FAVORITE-GROUPS.md) sync automatically between Windows and iPhone when both apps use the same Fonado account. Changes made offline sync when you reconnect. See the [0.2.4 release](https://github.com/ivama-dev/fonado-windows/releases/tag/v0.2.4) and [release notes](RELEASE-NOTES.md) for details.
 
 Use **Mit Microsoft anmelden** for a linked work account. If necessary, first link the account under **Microsoft 365** in the Fonado customer portal. A firm requiring Microsoft sign-in can direct an explicit email login to the default browser. Outlook contact access is separate. A suspended login shows a local explanation and never launches a retry loop.
 
-To build and test in a clean Windows staging directory, follow [0.2.4 build instructions](BUILD-0.2.4.md). The script produces a local, unsigned Store candidate. It never uploads or submits it.
+To build and test in a clean Windows staging directory, follow [0.2.5 build instructions](BUILD-0.2.5.md). The script produces a local, unsigned Store candidate. It never uploads or submits it.
 
 ## Store links and previous release
 
@@ -42,7 +42,7 @@ This sign-in does not grant Outlook contact access. [Outlook contacts](MICROSOFT
 
 ## Build
 
-Use Windows 10 19041 or later, Visual Studio 2026 with WinUI application development, .NET SDK 10.0.401 and the Windows SDK 26100. The native SDK integration supports **x64**. ARM64 is explicitly rejected until a matching runtime is integrated.
+Use Windows 10 19041 or later, Visual Studio 2026 with WinUI application development, .NET SDK 10.0.405 and the Windows SDK 26100. The native SDK integration supports **x64**. ARM64 is explicitly rejected until a matching runtime is integrated.
 
 First restore the matching native runtime and notices using [SDK-SOURCES.md](SDK-SOURCES.md). Then open `Fonado.Windows.slnx` and select x64, or run:
 

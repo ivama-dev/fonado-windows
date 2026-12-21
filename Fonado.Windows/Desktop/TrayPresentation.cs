@@ -13,7 +13,7 @@ public sealed record TrayPresentation(TrayStatusKind Kind, string Status, string
         var status = kind switch {
             TrayStatusKind.Ready => "Verbunden · für Anrufe bereit",
             TrayStatusKind.DoNotDisturb => "Nicht stören · keine eingehenden Anrufe",
-            TrayStatusKind.Ringing => "Eingehender Anruf",
+            TrayStatusKind.Ringing => state.VisualOnly ? SipSnapshot.TeamsAlert : "Eingehender Anruf",
             TrayStatusKind.Call => "Gespräch läuft",
             TrayStatusKind.Held => state.RemoteHeld ? "Gespräch von der Gegenseite gehalten" : "Gespräch gehalten",
             TrayStatusKind.Muted => "Gespräch läuft · Mikrofon stumm",

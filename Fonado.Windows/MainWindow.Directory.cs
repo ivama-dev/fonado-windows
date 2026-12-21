@@ -267,6 +267,7 @@ public sealed partial class MainWindow
             throw new AccountException("Bitte richte zuerst deine Nebenstelle ein.");
         var tenant = activeTenant; var user = accountId;
         teamSnapshot = null; SetTeamRows(null); TeamDetailPanel.Visibility = Visibility.Collapsed; TeamMessage.Text = "Team wird geladen …";
+        RefreshPeerDisplay();
         RenderPresence();
         try
         {

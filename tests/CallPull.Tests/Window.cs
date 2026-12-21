@@ -99,7 +99,8 @@ public sealed partial class MainWindow
     {
         foreach (var scenario in new[]{"ok","busy","conflict","changed","logout","lost","background","expired","otheroperation",
             "incoming","brief-incoming","identity","tenant","focus-restored","audio-dialog","network","server-error","unauthorized",
-            "unplugged","invite-failed","outgoing-focus","incoming-before-sip","same-call","changed-back","focus-before-sip"})
+            "unplugged","invite-failed","outgoing-focus","incoming-before-sip","same-call","changed-back","focus-before-sip",
+            "visible-unfocused"})
         {
             var w=new MainWindow();
             using var account = w.account;
@@ -118,6 +119,15 @@ public sealed partial class MainWindow
                 case "logout":account.SignOut();break;
                 case "lost":w.snapshot=w.snapshot with {Registered=false};break;
                 case "background":w.Background();break;
+                case "visible-unfocused":
+                    w.presenceForeground = false;
+                    w.RenderCallPull();
+                    if (w.pullAttempt?.IsCancellationRequested != true || w.CallPullPanel.Visibility != Visibility.Collapsed ||
+                        w.presenceLifetime is not { IsCancellationRequested: false } || w.phonePresence?.Current is null)
+                        throw new Exception("Losing focus must cancel the pull without stopping presence");
+                    w.presenceForeground = true;
+                    w.Refresh();
+                    break;
                 case "changed":w.Refresh('c');break;
                 case "expired":w.phonePresence!.Clear();break;
                 case "otheroperation":w.operation=new();break;

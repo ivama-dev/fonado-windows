@@ -81,6 +81,40 @@ foreach (var changed in new[] { scope with { Owner = "other" }, scope with { Ten
     result.SetResult(Match("company", "Still current")); Check(await second == "Still current", "Row cancellation canceled shared incoming work");
 }
 
+// Losing focus removes undispatched presence requests but preserves other consumers.
+{
+    var api = new FakeApi(); var active = Delayed();
+    api.Load = (tenant, number, _) => api.Count == 1 ? active.Task : Task.FromResult(Match(tenant, "Shared"));
+    using var resolver = Resolver(api); resolver.SetScope(scope);
+    var ongoing = resolver.ResolveAsync(scope, "+431234560"); await Until(() => api.Count == 1);
+    resolver.UpdatePresenceLookups(scope, ["+431234561", "+431234562"]);
+    Check(resolver.PendingCount == 2, "Unbounded presence backlog");
+    resolver.UpdatePresenceLookups(null, []);
+    Check(resolver.PendingCount == 1, "Hidden peer retained in queue");
+    resolver.UpdatePresenceLookups(scope, ["+431234562"]);
+    var incoming = resolver.ResolveAsync(scope, "+431234562", priority: true);
+    resolver.UpdatePresenceLookups(null, []);
+    active.SetResult(Match("company", "First"));
+    Check(await ongoing == "First" && await incoming == "Shared" &&
+        api.Numbers.SequenceEqual(new[] { "+431234560", "+431234562" }), "Canceled peer queried or shared lookup lost");
+    Console.WriteLine("PASS: hidden presence work removed, incoming lookup preserved.");
+}
+
+// One broken entry cannot consume all subsequent polls for other visible calls.
+{
+    var api = new FakeApi();
+    api.Load = (tenant, number, _) => number == "+431234561" ? Task.FromException<AddressBookLookupResult>(new HttpRequestException())
+        : Task.FromResult(Match(tenant, "Second"));
+    using var resolver = Resolver(api, backoff: 60000); resolver.SetScope(scope);
+    string[] peers = ["+431234561", "+431234562"];
+    resolver.UpdatePresenceLookups(scope, peers);
+    await Until(() => resolver.PendingCount == 0);
+    resolver.UpdatePresenceLookups(scope, peers);
+    await Until(() => resolver.PendingCount == 0);
+    Check(resolver.GetName(scope, peers[1]) == "Second" && api.Numbers.SequenceEqual(peers),
+        "Failing company lookup prevented resolution of a second call");
+}
+
 // Pending/cache sizes are bounded, and incoming work jumps ahead of queued history.
 {
     var api = new FakeApi(); var firstReply = Delayed();

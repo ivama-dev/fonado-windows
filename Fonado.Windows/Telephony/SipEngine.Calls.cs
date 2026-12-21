@@ -139,8 +139,10 @@ public sealed partial class SipEngine
                     catch { /* Do not mix two audio paths if cancellation was rejected. */ }
                 }
                 if (doNotDisturb || call is not null) { sessions[native].Declined = true; native.Decline(doNotDisturb ? Reason.DoNotDisturb : Reason.Busy); return; }
-                call = native; incoming = true; muted = false; core!.MicEnabled = true;
-                peer = sessions[native].Number; callStatus = "Eingehender Anruf";
+                call = native; incoming = true; muted = false;
+                var quiet = quietCalls.Contains(native);
+                if (!quiet) core!.MicEnabled = true; // AnswerAsync enables audio on explicit acceptance.
+                peer = sessions[native].Number; callStatus = quiet ? SipSnapshot.TeamsAlert : "Eingehender Anruf";
             }
             else if (launchingConsultation is not null) { consultation = native; callStatus = "Rückfrage wird aufgebaut …"; }
             else if (call is not null && ReferenceEquals(native.TransfererCall, call)) { call = native; peer = sessions[native].Number; incoming = false; callStatus = "Weiterleitung wird aufgebaut …"; }
@@ -180,7 +182,7 @@ public sealed partial class SipEngine
                 var other = consultation; consultation = null;
                 try { other?.Terminate(); } catch { }
                 holdPending = transferPending = incoming = muted = false; actionDeadline = 0;
-                core!.MicEnabled = true;
+                if (!quietCalls.Contains(native) || finished?.Connected is not null) core!.MicEnabled = true;
                 endingAll = false;
             }
             else return;

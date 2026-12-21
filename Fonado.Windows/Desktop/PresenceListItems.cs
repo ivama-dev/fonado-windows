@@ -25,7 +25,21 @@ public sealed class PhonePresenceIndicator : INotifyPropertyChanged
         PropertyChanged?.Invoke(this, new(""));
     }
 }
-public sealed class TeamListItem(TeamMember member) : INotifyPropertyChanged
+public abstract class PersonListItem : INotifyPropertyChanged
+{
+    public PhonePresenceIndicator Phone { get; } = new();
+    public ImageSource? ProfilePicture { get; private set; }
+    internal bool PictureLoadStarted { get; set; }
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    internal void SetProfilePicture(ImageSource? image)
+    {
+        if (ReferenceEquals(ProfilePicture, image)) return;
+        ProfilePicture = image;
+        PropertyChanged?.Invoke(this, new(nameof(ProfilePicture)));
+    }
+}
+public sealed class TeamListItem(TeamMember member) : PersonListItem
 {
     public TeamMember Member { get; } = member;
     public string Name => Member.Name;
@@ -33,17 +47,6 @@ public sealed class TeamListItem(TeamMember member) : INotifyPropertyChanged
     public string Detail => Member.Detail;
     public string Initials => Member.Initials;
     public string AvailabilityLabel => Member.AvailabilityLabel;
-    public PhonePresenceIndicator Phone { get; } = new();
-    public ImageSource? ProfilePicture { get; private set; }
-    internal bool PictureLoadStarted { get; set; }
-    public event PropertyChangedEventHandler? PropertyChanged;
-
-    internal void SetProfilePicture(ImageSource image)
-    {
-        ProfilePicture = image;
-        PropertyChanged?.Invoke(this, new(nameof(ProfilePicture)));
-    }
-
     public override string ToString() => $"{Name} · {Detail} · {Phone.Text} {Phone.Detail}";
 }
 public sealed class TeamDeviceListItem
@@ -57,12 +60,12 @@ public sealed class TeamDeviceListItem
     }
     public override string ToString() => $"{Device.Name} · {Device.Extension} · {Status.Text}";
 }
-public sealed class FavoriteListItem(Favorite favorite)
+public sealed class FavoriteListItem(Favorite favorite) : PersonListItem
 {
+    internal bool PictureRequested { get; set; }
     public Favorite Favorite { get; } = favorite;
     public string Name => Favorite.Name;
     public string Number => Favorite.Number;
     public string Initials => Favorite.Initials;
-    public PhonePresenceIndicator Phone { get; } = new();
     public override string ToString() => $"{Name} · {Number} · {Phone.Text} {Phone.Detail}";
 }

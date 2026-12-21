@@ -181,32 +181,4 @@ public sealed partial class MainWindow
         catch { if (!closed) ShowNotice("Die Microsoft-Verbindung wurde getrennt. Die lokale Speicherung konnte nicht vollständig entfernt werden; bitte Fonado neu starten.", InfoBarSeverity.Warning); }
         finally { current.Dispose(); }
     }
-    private string[] LocalContactNames(string number)
-    {
-        var normalized = ContactRow.NormalizeNumber(number);
-        if (normalized is null) return [];
-        static string MatchKey(string? value) => AddressBookLookupNumber.TryNormalize(value, out var key, out _) ? key : DialNumber.Normalize(value) ?? value ?? "";
-        var matchKey = MatchKey(normalized);
-        return favorites.Where(f => MatchKey(f.Number) == matchKey && FavoriteInCurrentDirectory(f)).Select(f => f.Name).Concat(contacts.Concat(outlookContacts).Where(c => MatchKey(c.Number) == matchKey).Select(c => c.Name))
-            .Concat(teamSnapshot is { } team && team.TenantId == activeTenant && team.SelfUserId == accountId
-                ? team.Members.Where(m => MatchKey(m.Number) == matchKey).Select(m => m.Name) : [])
-            .Where(name => !string.IsNullOrWhiteSpace(name)).Distinct(StringComparer.CurrentCultureIgnoreCase).ToArray();
-    }
-    private string ContactName(string number)
-    {
-        if (number == "anonymous") return "Anonym";
-        var local = LocalContactNames(number);
-        // Keep the existing source priority, including its conservative handling
-        // of ambiguous local names. Remote lookup only fills an absent identity.
-        return local.Length == 1 ? local[0] : local.Length == 0 ? AddressBookCallerName(number) ?? number : number;
-    }
-    private SipSnapshot DisplaySnapshot => snapshot with { Peer = ContactName(snapshot.Peer), OriginalPeer = ContactName(snapshot.OriginalPeer) };
-    private void RefreshPeerDisplay()
-    {
-        CallPeer.Text = ContactName(snapshot.Peer);
-        CallPeerNumber.Text = CallPeer.Text == snapshot.Peer || snapshot.Peer == "anonymous" ? "" : snapshot.Peer;
-        CallPeerNumber.Visibility = CallPeerNumber.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-        OriginalCallLabel.Text = "Gehalten: " + ContactName(snapshot.OriginalPeer);
-        UpdateShellStatus(); miniCall?.Update(DisplaySnapshot, callActionPending);
-    }
 }

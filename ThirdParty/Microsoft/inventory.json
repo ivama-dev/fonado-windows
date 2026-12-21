@@ -1,22 +1,22 @@
 {
-  "scope": "Collected Microsoft license and notice texts for dependencies resolved by the 0.1.1 Windows project. Original files are unmodified.",
+  "scope": "Microsoft licenses and notices for Fonado Windows 0.2.5 with the self-contained .NET 10.0.16 x64 runtime. Original files are unmodified.",
   "completeNativeSdkSourcesAndNotices": false,
   "nativeSdkStatus": "Linphone and covered native dependencies still require complete corresponding sources, build information and notices before binary distribution.",
   "files": [
     {
-      "path": "Microsoft.NETCore.App.Runtime.win-x64/10.0.12/LICENSE.TXT",
+      "path": "Microsoft.NETCore.App.Runtime.win-x64/10.0.16/LICENSE.TXT",
       "packages": [
-        "runtimepack.Microsoft.NETCore.App.Runtime.win-x64/10.0.12"
+        "runtimepack.Microsoft.NETCore.App.Runtime.win-x64/10.0.16"
       ],
       "sha256": "d7a68596ab69b06f51ca278a6545148e4269a9381c26d597c13df5d88e08cf5b",
       "source": "Unmodified license/notice file from the pinned Microsoft-published NuGet package or runtime pack."
     },
     {
-      "path": "Microsoft.NETCore.App.Runtime.win-x64/10.0.12/THIRD-PARTY-NOTICES.TXT",
+      "path": "Microsoft.NETCore.App.Runtime.win-x64/10.0.16/THIRD-PARTY-NOTICES.TXT",
       "packages": [
-        "runtimepack.Microsoft.NETCore.App.Runtime.win-x64/10.0.12"
+        "runtimepack.Microsoft.NETCore.App.Runtime.win-x64/10.0.16"
       ],
-      "sha256": "6d15e10a101c6bfff2ab4429ed061bf76c456fc4b23ad6b03e0d0f8377148a21",
+      "sha256": "30223b42688d7bd349b4dcf0008ee14b4f2364a6a7fc504ee2e4276f873c7e20",
       "source": "Unmodified license/notice file from the pinned Microsoft-published NuGet package or runtime pack."
     },
     {

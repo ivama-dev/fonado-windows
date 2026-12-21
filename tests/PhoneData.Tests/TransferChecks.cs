@@ -6,6 +6,9 @@ namespace Fonado.Windows.Telephony;
 // Windows native library, real calls, a microphone, or 25-second sleeps.
 public sealed partial class SipEngine
 {
+    public SipEngine() : this(() => false) { }
+    private SipEngine(Func<bool> active) => teamsCallActive = active;
+
     private readonly Core core = new();
     private Call? call;
     private bool incoming, muted;
@@ -17,7 +20,12 @@ public sealed partial class SipEngine
     private void Emit(Call leg, CallState state)
     {
         leg.State = state;
-        HandleCallState(leg, state);
+        try { HandleCallState(leg, state); }
+        finally
+        {
+            if (state is CallState.End or CallState.Error or CallState.Released)
+                FinishIncomingAlert(leg);
+        }
     }
     private void Expire()
     {

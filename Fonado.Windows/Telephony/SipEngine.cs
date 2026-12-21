@@ -22,8 +22,11 @@ public sealed partial class SipEngine
     public event Action<SipSnapshot>? Changed;
     public Task Ready => ready.Task;
 
-    public SipEngine(SipConfiguration? configuration)
+    public SipEngine(SipConfiguration? configuration) : this(configuration, TeamsCallDetector.IsActive) { }
+
+    internal SipEngine(SipConfiguration? configuration, Func<bool> teamsCallActive)
     {
+        this.teamsCallActive = teamsCallActive;
         var worker = new Thread(() => Run(configuration)) { Name = "Fonado.SIP", IsBackground = true };
         worker.Start();
     }
@@ -35,7 +38,8 @@ public sealed partial class SipEngine
             LiveNumber(ControlledCall),
             Active, Held, ControlledCall?.State == CallState.PausedByRemote, holdPending,
             consultation is not null || consultationTarget is not null, consultation?.State == CallState.StreamsRunning,
-            transferPending, LiveNumber(call), doNotDisturb, ControlledCall is { } controlled ? sessions.GetValueOrDefault(controlled)?.Id ?? "" : ""));
+            transferPending, LiveNumber(call), doNotDisturb, ControlledCall is { } controlled ? sessions.GetValueOrDefault(controlled)?.Id ?? "" : "",
+            VisualOnly: incoming && call is not null && quietCalls.Contains(call)));
     }
 
     private void Run(SipConfiguration? configuration)
@@ -160,6 +164,7 @@ public sealed partial class SipEngine
                 audioDevicesChanged = true;
         };
         // Native callbacks must never unwind through the C ABI.
+        core.Listener.OnCallCreated = ConfigureIncomingAlert;
         core.Listener.OnCallStateChanged = (_, native, state, _) =>
         {
             #if FONADO_CALL_DIAGNOSTICS
@@ -168,6 +173,11 @@ public sealed partial class SipEngine
 #endif
             try { HandleCallState(native, state); }
             catch { Publish("Gesprächsstatus konnte nicht vollständig aktualisiert werden. Du kannst auflegen."); }
+            finally
+            {
+                if (state is CallState.End or CallState.Error or CallState.Released)
+                    FinishIncomingAlert(native);
+            }
         };
         core.Listener.OnTransferStateChanged = (_, native, state) =>
         {

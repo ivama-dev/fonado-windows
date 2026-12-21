@@ -74,6 +74,9 @@ try
     Check(TrayPresentation.From(talking with { Muted = true }, "").Kind == TrayStatusKind.Muted, "Muted feedback missing");
     Check(TrayPresentation.From(talking with { Muted = true, Held = true }, "").Kind == TrayStatusKind.Held, "Held state priority wrong");
     Check(TrayPresentation.From(talking with { Incoming = true }, "").Kind == TrayStatusKind.Ringing, "Incoming priority wrong");
+    var quietIncoming = TrayPresentation.From(talking with { Incoming = true, VisualOnly = true }, "");
+    Check(quietIncoming.Kind == TrayStatusKind.Ringing && quietIncoming.Tooltip.Contains(SipSnapshot.TeamsAlert),
+        "A visual Teams alert must keep the incoming-call icon and explain the missing ringtone.");
     Check(TrayPresentation.From(talking with { Active = false }, "").Kind == TrayStatusKind.Calling, "Outgoing setup falsely shown as connected call");
     Check(TrayPresentation.From(talking, "", "1:24").Tooltip.Contains("Alex Beispiel · 1:24"), "Call details missing");
     var scopedTip = TrayPresentation.From(idle, "", company: "Firma & Co", extension: "Nebenstelle: 101", profile: "Büro").Tooltip;

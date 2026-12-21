@@ -1,6 +1,7 @@
 using Fonado.Windows.Telephony;
 
 await SipEngine.CheckTransferAsync();
+SipEngine.CheckIncomingAlert();
 await SipEngine.CheckCallPullAsync();
 
 static void Check(bool value, string message) { if (!value) throw new Exception(message); }

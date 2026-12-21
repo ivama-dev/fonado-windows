@@ -92,6 +92,21 @@ public sealed record TeamDeviceRow(string Name, string Extension, PhonePresenceD
 
 public static class TeamPresenceResolver
 {
+    // A disclosed extension identifies a person only within the active directory.
+    // Two assignments must stay numeric even if both users share a display name.
+    internal static string? ExtensionName(string number, TeamSnapshot? team, string tenant, string user)
+    {
+        if (!TeamMember.IsExtension(number) || team is null || team.TenantId != tenant || team.SelfUserId != user ||
+            string.IsNullOrEmpty(tenant) || string.IsNullOrEmpty(user)) return null;
+        var matches = team.Members.Where(m => m.Number == number).Take(2).ToArray();
+        return matches.Length switch
+        {
+            0 => null,
+            1 => AddressBookLookupNumber.ValidName(matches[0].Name) ?? number,
+            _ => number
+        };
+    }
+
     public static string FavoriteId(string tenant, string user) => $"team:{tenant}:{user}";
     // The library is personal. A team extension is only meaningful in its original
     // company and must still belong to that team member before it is used.
@@ -121,26 +136,34 @@ public static class TeamPresenceResolver
     }
 
     public static PhonePresenceDisplay Display(string memberId, PresenceSnapshot? presence, TeamSnapshot? team,
-        IEnumerable<ContactRow> contacts, IEnumerable<Favorite> favorites)
+        IEnumerable<ContactRow> contacts, IEnumerable<Favorite> favorites, bool showDetails = true,
+        Func<string, string?>? companyName = null)
     {
         var member = presence?.Members.SingleOrDefault(m => m.UserId == memberId);
         if (member is null) return PhonePresenceDisplay.Unknown;
         var detail = "";
-        if (member.State == "busy")
+        if (showDetails && member.State == "busy")
         {
             if (member.CallCount > 1) detail = $"{member.CallCount} Gespräche";
-            else if (member.PeerNumber is { } number)
+            else if (member.CallCount == 1 && member.PeerNumber is { } number)
             {
                 string? name = null;
                 if (team?.TenantId == presence!.TenantId && team.SelfUserId == presence.SelfUserId)
-                    name = team.Members.SingleOrDefault(m => m.Id == member.PeerUserId)?.Name;
+                    name = member.PeerUserId is { } id ? team.Members.SingleOrDefault(m => m.Id == id)?.Name
+                        : ExtensionName(number, team, presence.TenantId, presence.SelfUserId);
                 if (name is null && NumberKey(number) is { } key)
                 {
                     var names = contacts.Where(c => NumberKey(c.Number) == key).Select(c => c.Name)
                         .Concat(favorites.Where(f => (!f.Id.StartsWith("team:", StringComparison.Ordinal) ||
                             FavoriteMember(f, team, presence!.TenantId, presence.SelfUserId) is not null) && NumberKey(f.Number) == key).Select(f => f.Name))
-                        .Where(n => !string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.CurrentCultureIgnoreCase).Take(2).ToArray();
+                        .Select(AddressBookLookupNumber.ValidName)
+                        .Where(n => n is not null && NumberKey(n) != key).Distinct(StringComparer.CurrentCultureIgnoreCase).Take(2).ToArray();
                     if (names.Length == 1) name = names[0];
+                    // A conflicting personal match must stay numeric. Internal peers
+                    // belong to the team directory, even while it is being refreshed.
+                    else if (names.Length == 0 && member.PeerUserId is null && companyName is not null &&
+                        AddressBookLookupNumber.TryNormalize(number, out _, out _))
+                        name = AddressBookLookupNumber.ValidName(companyName(key));
                 }
                 detail = "Mit " + (name ?? number);
             }

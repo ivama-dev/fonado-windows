@@ -1,4 +1,18 @@
-# Fonado Windows 0.2.4
+# Fonado Windows 0.2.5
+
+Windows x64 · MSIX **0.2.5.0** · Store candidate
+
+- Incoming calls appear silently when the Windows Teams desktop app has an active microphone session. The compact call window allows answering and declining without an automatic focus switch. The next incoming call checks the Teams session again.
+
+- This build bundles Microsoft.NETCore.App 10.0.16 for Windows x64. The runtime notices and package checks match that version.
+- Team favorites show the same profile pictures as the Team list, with initials when a picture is unavailable.
+- In the focused Team and Favorites views, a single connected call can now show a matching company contact for a disclosed external number when address-book lookup is enabled.
+- Team and Favorites keep their line indicators live when you work in another app and leave the main window visible. Caller details and call pull controls stay hidden until you return to Fonado. Minimizing or hiding the window suspends updates. Expired observations clear the displayed line color.
+- Internal calls show the current team's name for an unambiguous extension, including calls answered before the directory has loaded. The original and consultation calls keep separate names. Anonymous calls stay anonymous.
+
+The package keeps the previous identity, publisher, permissions and native SDK. See the [local Windows build](BUILD-0.2.5.md).
+
+## Previous Fonado Windows 0.2.4
 
 16 December 2026 · Application version **0.2.4** · MSIX **0.2.4.0** · Windows x64. The existing Store identity, publisher, permissions and native SDK remain unchanged.
 
@@ -6,7 +20,7 @@
 - A failed refresh or expired registration report shows **Status unbekannt**. Disabled phones retain the **Deaktiviert** label. Personal devices stay with their account and call profiles.
 - Availability updates apply to the active account and company. Switching companies accepts the new company's own profile revision.
 
-The [source and unit checks](https://github.com/ivama-dev/fonado-windows/actions/runs/49835465237) and [Windows build](https://github.com/ivama-dev/fonado-windows/actions/runs/49835465590) passed on [`827bd5e`](https://github.com/ivama-dev/fonado-windows/commit/827bd5e7a0f1e7c9b479c91a2337d24c500fe010), the commit tagged [`v0.2.4`](https://github.com/ivama-dev/fonado-windows/releases/tag/v0.2.4). The build completed all 14 test suites, including DPAPI, and verified the x64 package. See the [Windows build instructions](BUILD-0.2.4.md) for the build steps and device checks.
+The [source and unit checks](https://github.com/ivama-dev/fonado-windows/actions/runs/49835465237) and [Windows build](https://github.com/ivama-dev/fonado-windows/actions/runs/49835465590) passed on [`827bd5e`](https://github.com/ivama-dev/fonado-windows/commit/827bd5e7a0f1e7c9b479c91a2337d24c500fe010), the commit tagged [`v0.2.4`](https://github.com/ivama-dev/fonado-windows/releases/tag/v0.2.4). The build completed all 14 test suites, including DPAPI, and verified the x64 package. The [previous build instructions](https://github.com/ivama-dev/fonado-windows/blob/v0.2.4/BUILD-0.2.4.md) cover that release.
 
 We submitted the package to the [Microsoft Store](https://apps.microsoft.com/detail/9NSPVSR5GX14) on 16 December 2026 for automatic publication after certification. The build checks do not cover installation or live device testing.
 

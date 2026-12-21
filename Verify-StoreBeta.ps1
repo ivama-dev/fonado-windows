@@ -118,7 +118,18 @@ try {
     $crtDependency = @($manifest.Package.Dependencies.PackageDependency | Where-Object Name -eq $crtPin.name)
     if ($crtDependency.Count -ne 1 -or $crtDependency[0].Publisher -ne $crtPin.publisher -or $crtDependency[0].MinVersion -ne $crtPin.minVersion) { throw 'The package must declare its pinned Microsoft VC-Libs desktop framework dependency.' }
     $runtime = (Read-PackageText $payloadArchive 'Fonado.Windows.runtimeconfig.json' | ConvertFrom-Json).runtimeOptions
-    if ($runtime.framework -or -not @($runtime.includedFrameworks | Where-Object name -eq 'Microsoft.NETCore.App').Count) { throw '.NET runtime is not self-contained.' }
+    $core = @($runtime.includedFrameworks | Where-Object name -eq 'Microsoft.NETCore.App')
+    $expectedRuntime = $sourceProject.SelectSingleNode('/Project/ItemGroup/FrameworkReference[@Update="Microsoft.NETCore.App"]').RuntimeFrameworkVersion
+    if ($runtime.framework -or $runtime.frameworks -or $core.Count -ne 1 -or $core[0].version -ne $expectedRuntime) {
+        throw "Expected bundled Microsoft.NETCore.App $expectedRuntime."
+    }
+    $deps = Read-PackageText $payloadArchive 'Fonado.Windows.deps.json' | ConvertFrom-Json -AsHashtable
+    $runtimePack = "Microsoft.NETCore.App.Runtime.win-x64/$expectedRuntime"
+    if (-not $deps.libraries.Contains("runtimepack.$runtimePack")) { throw 'Wrong x64 .NET runtime pack.' }
+    $noticePath = Join-Path $PSScriptRoot 'ThirdParty/Microsoft'
+    foreach ($file in 'LICENSE.TXT', 'THIRD-PARTY-NOTICES.TXT') {
+        Assert-PackageFileHash $payloadArchive "Licenses/Microsoft/$runtimePack/$file" (Get-NativeSha256 (Join-Path $noticePath "$runtimePack/$file"))
+    }
     $microsoft = Read-PackageText $payloadArchive 'microsoft365.json' | ConvertFrom-Json
     if ($microsoft.ClientId -ne '9ade0cad-97cb-49e0-a22c-e6db148a225f' -or
         @($microsoft.PSObject.Properties.Name | Where-Object { $_ -match '(?i)secret|password|token|private' }).Count) { throw 'Unexpected Microsoft connection configuration.' }
@@ -133,7 +144,8 @@ try {
         applicationId = $manifest.Package.Applications.Application.Id
         architecture = 'x64'
         windowsMinimum = $deviceFamily.MinVersion
-        dotnetRuntime = @($runtime.includedFrameworks | Where-Object name -eq 'Microsoft.NETCore.App')[0].version
+        dotnetRuntime = $core[0].version
+        dotnetRuntimePack = $runtimePack
         runtimeResourcesPresent = $true
         excludedPrivateAndTestFiles = $true
         status = 'local_package_checks_passed'

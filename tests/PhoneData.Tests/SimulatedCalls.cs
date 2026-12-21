@@ -4,6 +4,7 @@ namespace Linphone;
 internal enum CallState { IncomingReceived, OutgoingInit, OutgoingProgress, OutgoingRinging, Connected,
     StreamsRunning, Pausing, Paused, Resuming, PausedByRemote, UpdatedByRemote, Released, End, Error }
 internal enum MediaEncryption { SRTP }
+internal enum CallDir { Incoming, Outgoing }
 internal enum Reason { DoNotDisturb, Busy, Declined }
 internal sealed class Address
 {
@@ -20,6 +21,9 @@ internal sealed class Factory
 }
 internal sealed class CallParams
 {
+    public bool ToneIndicationsEnabled { get; set; } = true;
+    public bool RingingDisabled { get; private set; }
+    public void DisableRinging(bool value) => RingingDisabled = value;
     public readonly Dictionary<string, string> Headers = [];
     public void AddCustomHeader(string name, string value) => Headers.Add(name, value);
     public string? Identity, Privacy;
@@ -38,6 +42,7 @@ internal sealed class AudioDevice(string id, AudioDeviceCapabilities role)
 }
 internal sealed class Core
 {
+    public bool HidEnabled { get; set; } = true;
     public bool MicEnabled;
     public string? Ring;
     public bool Testing;
@@ -73,6 +78,8 @@ internal sealed class Core
 }
 internal sealed class Call
 {
+    public CallDir Dir { get; init; }
+    public CallParams Params { get; set; } = new();
     public AudioDevice? InputAudioDevice, OutputAudioDevice;
     public bool SpeakerMuted, MicrophoneMuted;
     public CallState State;

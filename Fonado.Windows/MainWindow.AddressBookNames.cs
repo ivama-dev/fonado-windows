@@ -29,6 +29,7 @@ public sealed partial class MainWindow
     {
         addressBookNames?.SetScope(CurrentAddressBookNameScope);
         RefreshAddressBookHistoryNames();
+        if (renderedPresenceScope != PresenceNameScope) RenderPresence();
     }
 
     private void AddressBookNamesSessionExpired() => DispatcherQueue.TryEnqueue(() =>
@@ -45,6 +46,7 @@ public sealed partial class MainWindow
             if (closed) return;
             RefreshAddressBookHistoryNames();
             RefreshPeerDisplay();
+            if (renderedPresenceScope is not null) RenderPresence();
         })) Interlocked.Exchange(ref addressBookNamesRenderQueued, 0);
     }
 }

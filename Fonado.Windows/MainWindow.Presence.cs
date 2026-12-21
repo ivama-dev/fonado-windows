@@ -17,6 +17,7 @@ public sealed partial class MainWindow
     private CancellationTokenSource? directoryPolling;
     private string? presenceAccessNotice;
     private bool presenceForeground;
+    private bool showingLivePresence;
     private int presenceSession;
 
     private void InitializePresence()
@@ -26,13 +27,18 @@ public sealed partial class MainWindow
         presenceExpiryTimer = DispatcherQueue.CreateTimer(); presenceExpiryTimer.Interval = TimeSpan.FromSeconds(1);
         presenceExpiryTimer.Tick += (_, _) =>
         {
-            if (phonePresence?.Expire() == true || (displayedPullId is not null && phonePresence?.Current is null))
+            // Another consumer can expire the snapshot before this tick.
+            if (((showingLivePresence || displayedPullId is not null) && phonePresence?.Current is null) ||
+                (renderedPresenceScope is not null && PresenceNameScope != renderedPresenceScope))
                 RenderPresence();
         };
         Activated += (_, args) =>
         {
             presenceForeground = args.WindowActivationState != WindowActivationState.Deactivated;
             RefreshPresenceLifecycle();
+            // Keep the lines live on a second monitor. Focus still controls
+            // peer details and any pending call pull.
+            if (presenceLifetime is not null) RenderPresence();
         };
     }
 
@@ -45,6 +51,7 @@ public sealed partial class MainWindow
 
     private void StopPresence()
     {
+        callDirectoryRequest?.Cancel(); callDirectoryRequest = null;
         presenceAccessNotice = null;
         pullBlockedUntil.Clear();
         presenceLifetime?.Cancel(); presenceLifetime?.Dispose(); presenceLifetime = null;
@@ -56,7 +63,7 @@ public sealed partial class MainWindow
     {
         if (previewMode) return;
         CheckWindowsContactAccess();
-        var active = !closed && !closingWithEngine && presenceForeground && AppWindow.IsVisible &&
+        var active = !closed && !closingWithEngine && AppWindow.IsVisible &&
             AppWindow.Presenter is not OverlappedPresenter { State: OverlappedPresenterState.Minimized } &&
             account.SignedIn && activeTenant.Length > 0 && accountId.Length > 0;
         if (!active)
@@ -107,6 +114,7 @@ public sealed partial class MainWindow
                 // Invalidate immediately, even when a previous directory read
                 // is pending or another action delays the next request.
                 teamSnapshot = null;
+                RefreshPeerDisplay();
                 RenderTeam();
                 TeamMessage.Text = "Team wird aktualisiert …";
             }
@@ -130,7 +138,8 @@ public sealed partial class MainWindow
 
         // Favorites need the directory. A slow initial read cannot delay the
         // first mobile offer or prevent the next three-second presence poll.
-        if (!Current() || teamSnapshot is not null || operation is not null || ReferenceEquals(directoryPolling, lifetime)) return;
+        if (!Current() || teamSnapshot is not null || operation is not null || callDirectoryRequest is not null ||
+            ReferenceEquals(directoryPolling, lifetime)) return;
         directoryPolling = lifetime;
         try
         {
@@ -168,25 +177,48 @@ public sealed partial class MainWindow
         RenderPresence();
     }
 
+    private AddressBookNameScope? renderedPresenceScope;
+    private AddressBookNameScope? PresenceNameScope =>
+        !previewMode && presenceForeground && presenceLifetime is not null && presenceSession == account.SessionGeneration &&
+        (TeamPanel.Visibility == Visibility.Visible || FavoritesPanel.Visibility == Visibility.Visible) &&
+        AddressBookIncomingEnabled ? CurrentAddressBookNameScope : null;
+
     private void RenderPresence()
     {
         if (TeamList is null || FavoriteSections is null) return;
         RenderCallPull();
         refreshTransferDialog?.Invoke();
         var current = phonePresence?.Current;
+        showingLivePresence = current is not null;
         var allowedOutlook = previewMode || (microsoftOwner == accountId && microsoftCompany == activeTenant && microsoftPolicy is not null);
-        var directory = contacts.Concat(allowedOutlook ? outlookContacts : []).ToArray();
+        var showDetails = previewMode || (presenceForeground && presenceLifetime is not null &&
+            account.SignedIn && presenceSession == account.SessionGeneration &&
+            current?.TenantId == activeTenant && current.SelfUserId == accountId);
+        var directory = showDetails ? contacts.Concat(allowedOutlook ? outlookContacts : []).ToArray() : [];
+        var scope = renderedPresenceScope = showDetails ? PresenceNameScope : null;
+        HashSet<string>? missing = null;
+        string? CompanyNameForPeer(string number)
+        {
+            if (scope is null || addressBookNames is null) return null;
+            var name = addressBookNames.GetName(scope, number);
+            if (name is null) (missing ??= new(StringComparer.Ordinal)).Add(number);
+            return name;
+        }
+        PhonePresenceDisplay Display(string id, bool visible) =>
+            TeamPresenceResolver.Display(id, current, teamSnapshot, directory, favorites, showDetails,
+                visible && scope is not null ? CompanyNameForPeer : null);
         if (TeamList.ItemsSource is TeamListItem[] rows)
             foreach (var row in rows) row.Phone.Update(teamSnapshot?.TenantId == activeTenant && teamSnapshot.SelfUserId == accountId
-                ? TeamPresenceResolver.Display(row.Member.Id, current, teamSnapshot, directory, favorites) : PhonePresenceDisplay.Unknown);
+                ? Display(row.Member.Id, TeamPanel.Visibility == Visibility.Visible) : PhonePresenceDisplay.Unknown);
         foreach (var row in favoriteRows)
             {
                 var member = TeamPresenceResolver.FavoriteMember(row.Favorite, teamSnapshot, activeTenant, accountId);
                 // A scoped internal favorite still shows Unknown while its directory is loading.
                 var scoped = row.Favorite.Id.StartsWith("team:" + activeTenant + ":", StringComparison.Ordinal);
-                row.Phone.Update(member is not null ? TeamPresenceResolver.Display(member.Id, current, teamSnapshot, directory, favorites)
+                row.Phone.Update(member is not null ? Display(member.Id, FavoritesPanel.Visibility == Visibility.Visible)
                     : scoped ? PhonePresenceDisplay.Unknown : null);
             }
+        addressBookNames?.UpdatePresenceLookups(scope, missing ?? []);
         TeamPresenceStatus.Text = current is null ? "Telefonstatus unbekannt · keine aktuelle Rückmeldung"
             : "Telefonstatus live · Anrufe über Fonado";
         if (TeamList.SelectedItem is TeamListItem selected)

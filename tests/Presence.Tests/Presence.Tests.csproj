@@ -7,6 +7,8 @@
   <Compile Include="../../Fonado.Windows/Telephony/ContactDirectory.cs" Link="ContactDirectory.cs"/>
   <Compile Include="../../Fonado.Windows/Telephony/DialNumber.cs" Link="DialNumber.cs"/>
   <Compile Include="../../Fonado.Windows/Telephony/TeamPresence.cs" Link="TeamPresence.cs"/>
+  <Compile Include="../../Fonado.Windows/Telephony/SipSnapshot.cs" Link="SipSnapshot.cs"/>
+  <Compile Include="../../Fonado.Windows/MainWindow.CallDisplay.cs" Link="MainWindow.CallDisplay.cs"/>
   <Compile Include="../../Fonado.Windows/Telephony/TransferDirectory.cs" Link="TransferDirectory.cs"/>
   <Compile Include="../../Fonado.Windows/Desktop/AddressBookLookupGate.cs" Link="AddressBookLookupGate.cs"/>
  </ItemGroup>

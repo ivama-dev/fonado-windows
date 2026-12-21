@@ -16,16 +16,16 @@ $notices = (Resolve-Path -LiteralPath $NativeNoticesDirectory).ProviderPath
 if (-not (Test-Path -LiteralPath $archive -PathType Leaf) -or -not (Test-Path -LiteralPath $notices -PathType Container)) {
     throw 'Supply the pinned runtime ZIP and the extracted source-specific Notices directory.'
 }
-$version = '0.2.4.0'
+$version = '0.2.5.0'
 $manifest = [xml](Get-Content -LiteralPath (Join-Path $PSScriptRoot 'Fonado.Windows\Package.appxmanifest') -Raw)
 $desktop = [xml](Get-Content -LiteralPath (Join-Path $PSScriptRoot 'Fonado.Windows\app.manifest') -Raw)
 $project = [xml](Get-Content -LiteralPath (Join-Path $PSScriptRoot 'Fonado.Windows\Fonado.Windows.csproj') -Raw)
 if ($manifest.Package.Identity.Version -ne $version -or $desktop.assembly.assemblyIdentity.version -ne $version -or
-    $project.SelectSingleNode('/Project/PropertyGroup/Version').InnerText -ne '0.2.4') {
-    throw 'Expected application version 0.2.4 and package version 0.2.4.0.'
+    $project.SelectSingleNode('/Project/PropertyGroup/Version').InnerText -ne '0.2.5') {
+    throw 'Expected application version 0.2.5 and package version 0.2.5.0.'
 }
 if (-not $OutputDirectory) {
-    $OutputDirectory = Join-Path (Split-Path -Parent $PSScriptRoot) 'Builds\windows\Store-0.2.4'
+    $OutputDirectory = Join-Path (Split-Path -Parent $PSScriptRoot) 'Builds\windows\Store-0.2.5'
 }
 $output = [System.IO.Path]::GetFullPath($OutputDirectory, (Get-Location).Path)
 if ((Test-Path -LiteralPath $output) -and (Get-ChildItem -LiteralPath $output -Force | Select-Object -First 1)) {
@@ -37,7 +37,7 @@ if ((Test-Path -LiteralPath $output) -and (Get-ChildItem -LiteralPath $output -F
 # Use a private, fresh sibling of the source tree when TEMP is too deep.
 $stageRoot = [System.IO.Path]::GetFullPath([System.IO.Path]::GetTempPath())
 if ($stageRoot.Length -gt 70) { $stageRoot = Split-Path -Parent $PSScriptRoot }
-$stageName = 'fw024-' + [guid]::NewGuid().ToString('N').Substring(0,12)
+$stageName = 'fw025-' + [guid]::NewGuid().ToString('N').Substring(0,12)
 $stage = Join-Path $stageRoot $stageName
 New-Item -ItemType Directory -Path $stage -ErrorAction Stop | Out-Null
 try {
